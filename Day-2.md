@@ -1,485 +1,800 @@
-## Read and Alignment Filtering 
+# Day 2 — Unicorn Statistics & Ancient DNA Damage (metaDMG)
 
-Let's go to the day1 folder, and double check that all files needed have been generated and no errors or like has happened.
+Yesterday you ran preprocessing and competitive mapping by hand on
+**`PRI-TJPGK-CATN-26-28`** and ended up with ambiguous, multi-mapping
+reads. Today we keep using that same sample and BAM — look inside it by
+hand, then run it through **Unicorn** (which resolves mapping ambiguity
+into a per-reference/per-taxon table), and finally through
+**metaDMG**, which tells us whether the reads actually *look ancient*.
+
+## Quick recap: get to a BAM file
+
+You already built this in Day 1. If you need to regenerate it, here are
+the same three preprocessing steps and the mapping command again:
+
+```bash
+sample=PRI-TJPGK-CATN-26-28
+
+fastp -i ${sample}.fq.gz -o ${sample}.ppm.fq \
+  -V -D --dup_calc_accuracy 5 -g -x -q 30 -e 25 -l 30 -y -c -p \
+  -h ${sample}.fastp.report.html -w 2
+
+vsearch --fastx_uniques ${sample}.ppm.fq --fastqout ${sample}.ppm.vs.fq \
+  --minseqlength 30 --strand both
+
+sga preprocess --dust-threshold=1 -m 30 ${sample}.ppm.vs.fq -o ${sample}.ppm.vs.d4.fq
+gzip ${sample}.ppm.vs.d4.fq
+
+bowtie2 --threads 4 -k 100 -x /projects/course_3/data/day1/db/aegenomics.db3 \
+  -U ${sample}.ppm.vs.d4.fq.gz --no-unal \
+  2> ${sample}.bowtie2.log | samtools view -bS - > ${sample}.bam
 ```
 
-cd /projects/course_3/scratch/groupX/day1/
-```
+If any of this feels unfamiliar, go back to [Day 1](day_1.md) first — today
+builds directly on it.
 
-We can now explore the alignment files with samtools. Remember that you can use the view function to inspect the contents of a BAM/SAM file. Try using the -h and -H options — notice how -H (header only) prints just the header, including log information from samtools at the bottom.
+---
 
-It’s also a good idea to explore the BAM file format itself and see if you can recognize any of the information in there. The BAM format is the binary version of the SAM format; you can read more in the official SAM/BAM specification
-.
+## Part A — Mapping output (BAM)
 
-You can also try out the -c option, which counts the number of alignments in your BAM file.
-```
+Before letting a tool compute statistics for you, it's worth computing one
+by hand so you know exactly what it means. `samtools view` alone gets you a
+long way:
+
+```bash
 module load samtools
 
-samtools view PRI-TJPGK-CATN-26-28.bam | head -40
-samtools view PRI-TJPGK-CATN-26-28.bam | head -40 | awk '{print $10}'
-samtools view PRI-TJPGK-CATN-26-28.bam | head -40 | awk '{print $18}'
-samtools view PRI-TJPGK-CATN-26-28.bam | head -40 | awk '{split($18, a, ":"); print a[3]}'
-samtools view PRI-TJPGK-CATN-26-28.bam | head -40 | awk '{split($18, a, ":"); if (length($10) > 0) print ((length($10)-a[3]) / length($10)) * 100 }'
-
-```
-**What does the above commands do?**
-
-### Introduction to bam-filter and Unicorn
-
-BAM files are rich in information: not only do they store alignments, but they also contain detailed statistics that can be exploited for downstream analysis. To make working with BAM files easier, tools have been developed to filter, summarize, and extract relevant data.
-
-One of the early tools in this space is [bam-filter](https://github.com/genomewalker/bam-filter). As its name suggests, bam-filter is designed to filter BAM files based on various statistics and criteria. It allows you to remove sequences that fail to meet specific thresholds — for example, reads below a certain length, or alignments with low mapping quality. In addition to filtering, bam-filter provides a stats function, which summarizes the dataset after filtering so you can evaluate the effect of your choices. Some options, such as reassign and lca (lowest common ancestor), are still experimental, especially when applied to eukaryotic data, but the core filtering and statistics modules are stable and widely applicable.
-
-More recently, [Unicorn](https://github.com/GeoGenetics/unicorn) was introduced as a “twin brother” to bam-filter. It builds on the same foundations but provides a more comprehensive and streamlined framework. Unicorn not only retains the filtering capabilities of bam-filter but also integrates additional features for summarizing, analyzing, and visualizing BAM data, especially in the context of metagenomics and ancient DNA. By doing so, it aims to reduce the fragmentation of workflows and offer a single, flexible tool that can handle many of the common processing steps researchers need.
-
-Before we explore Unicorn in practice, it’s a good idea to familiarize yourself with both repositories. Start by browsing through the README and documentation pages for [bam-filter](https://github.com/genomewalker/bam-filter) and [Unicorn](https://github.com/GeoGenetics/unicorn). Pay particular attention to the filter stats functionality, as this will be important for interpreting your results.
-
-Please discuss in your group; (i) what options were flagged in the command above? Try and identify options that could be useful to set for obtaining a bam file with reads to references that have higher likelihood of being true? 
-
-Let's make a new directory for the day2 (remember to change the path to your group's folder in the below command)
-
-```
-cd /projects/course_3/scratch/groupX/
-```
-
-```
-mkdir day2/ 
-```
-and place ourselves in it
-
-```       
-cd day2/ 
-```
-
-Then we make symbolic links to the bam files in the day1 folder
-
-```
-ln -s /projects/course_3/scratch/groupX/day1/*bam .  
-```
-Load the modules 
-```
-module load filterbam samtools   
-```
-and execute a text command to see if we done good?
-```      
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=5 --mem=80G --time=00:30:00 filterBAM filter --bam PRI-TJPGK-CATN-26-28.bam -N -A 92 -a 95 -n 50 -b 0.5 -B 0.01 -e 0.6 -t 5 --sort-by-name --sort-memory 8G --include-low-detection --stats PRI-TJPGK-CATN-26-28.stats.1.tsv.gz --stats-filtered PRI-TJPGK-CATN-26-28.stats-filtered.tsv.gz --bam-filtered PRI-TJPGK-CATN-26-28.filtered.bam
-
-```
-
-
-Here is a breakdown of the options set for 'filterBAM':
-`-A 92`
-Alignment identity threshold (upper bound) – maximum allowed mismatch %. Reads aligning “too well” (≥92%?) or belonging to artifacts can be flagged.
-
-`-a 95`
-Alignment identity threshold (lower bound) – minimum % identity a read must have to pass. This defines the acceptable range of alignment accuracy.
-
-`-n 50`
-Minimum number of reads per transcript (or feature). Features with fewer than 100 supporting reads may be excluded.
-
-`-b 0.75`
-Breadth of coverage – requires that at least 75% of the transcript length is covered by reads.
-
-`-B 0.01`
-Background cutoff – removes features supported at ≤1% relative abundance (helps eliminate noise/contamination).
-
-`-e 0.6`
-Evenness of coverage – requires coverage not to be too uneven (≥0.6 means more uniform coverage).
-
-`--include-low-detection`
-Don’t discard “low detection” features outright; still include them in stats (good for QC).
-
-`--sort-by-name`
-A key requirement for ngsLCA/metaDMG is that the bamfiles are sorted by readID. This can either be done by filterBAM, or it can be done using `samtools sort -n`.
-
-`FilterBAM` outputs three files in this case, `PRI-TJPGK-CATN-26-28.stats.tsv.gz`, `PRI-TJPGK-CATN-26-28.stats-filtered.tsv.gz` and `PRI-TJPGK-CATN-26-28.filtered.bam`. The first one contain statistics for all reads and all alignments from the unfiltered bam, the filtered files contain only data from the reads their alignments which confined to the criterias set. Personally, I would always take a deep look in the *.stats.tsv.gz file, plot the key filtering values, and explore the consequences of the filters set on each different dataset. 
-
-FilterBAM is fairly memory hungry how did your memory setting fit the actual usages?
-
-```
-sacct -u <KUID> -o JobID,JobName,ReqMem,MaxRSS%15 | awk 'NR==1 {print $0, "MaxRSS(GB)"; next} \
-     {val=$4; if(val ~ /K/) val=val/1048576; \
-      else if(val ~ /M/) val=val/1024; \
-      else if(val ~ /G/) val=val; \
-      else val=0; \
-      print $1,$2,$3,$4,val "G"}' | tail -25
-```
-When running slurm jobs, you should always make sure that you do not ask for more than you need that is good slurm behaviour.
-
-Lets, download the stats.tsv.gz file and explore this in R on your local machine. 
-
-
-### Taxonomic classification/profiling and DNA damage estimation - ngsLCA and metaDMG
-
-Once done with the bam-filter for the single sample, lets run metaDMG before we dig into the specifics of the bam-filter output.
-So let's run a loop over all files, that takes the files through, `filterBAM`, the lca algorithm, then fitting the damage using dfit and the merging the two output (aggregate) thus we end up with a taxa, with number of reads uniquely classified and the connected statistics such as, damage, gc, readlength etc. More on this later, we set this running so it can finish in the background while we take a look at the bam-filter stats file.
-
-Lets make a log folder for the log files
-```
-mkdir logs
-```
-
-Make a new sample.list of the bam files you now have
-```
-ll PRI-TJPGK-CATN-*bam | awk '{print $9}' | cut -f1 -d. | uniq > sample.list
-```
-
-
-We first make a variable with the number of jobs we would like to run, using the sample.list here
-```
-N=$(wc -l < sample.list)
-```
-
-And then er set the number of jobs (arrays) in the sbatch command and execute  
-```
-sbatch --array=0-$((N-1)) /projects/course_3/data/day2/scripts/filter_damage_array.sh sample.list
-
-```
-
-Now **patience**, all jobs will now run for some time (You can always check them using your `sacct -u <KUID>` command), and in the meantime we can have an in detailed look at the `filterBAM` results from the single file `PRI-TJPGK-CATN-26-28.stats.1.tsv.gz`.
-
-```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/scratch/groupX/day2/PRI-TJPGK-CATN-26-28.stats.1.tsv.gz /path/to/your/Downloads/
+samtools view -H ${sample}.bam | head        # header only
+samtools view ${sample}.bam | head -5        # a few alignment records
+samtools view -c ${sample}.bam               # count all alignment records
 ```
 
-You should now open the file in your preferred statistical tool, e.g. R, Rstudio, MatLab, etc. and do some data exploration. Think about ways to illustrate your data, especially the filters on the data you discussed above. That could be ani, n_reads, n_align, breadth, gini .... Maybe you can use gghighligt to show how your filters work on your entire data, or color the data by above and below your thresholds?
-Notice if there are natural breaks and the data, or other features that might guide you in your filtering. Sometimes, I would rerun the filtering base on these statistics. 
+`-H` prints just the header (plus some samtools log info at the bottom);
+plain `view` prints one line per alignment. Look at a specific column:
 
-
-## filterBAM statistics on all files
-
-```
-for file in  *.stats.tsv.gz ;  do echo "$file"; zcat "$file" | tail -n +2 | awk -v filename="$file" '{print filename "\t" $0}' >> bam-filter_stats.tmp ;  done
-zcat  PRI-TJPGK-CATN-26-28.stats.tsv.gz | head -1 > bam-filter_header.tsv
-cat bam-filter_header.tsv bam-filter_stats.tmp > bam-filter_stats.tsv
-```
-
-Lets view the output, but before we need to add, using nano, string "sample" to the first line before reference, and separate this with a tab. (ask Mikkel if in doubt)
-
-```
-module load visidata
-visidata bam-filter_stats.tsv
-```
-Visidata is a nice way to view tables, you can even click the top menu. 
-`Press q` to quit
-
-```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/scratch/groupX/day2/bam-filter_stats.tsv /path/to/your/Downloads/
-```
-
-Explore key statistics using R, make a few plots of the values that you find interesting/important
-
-
-Lets fit the observations to the damage model in metaDMG (?ngsDMG?)
-
-
-And lets aggregate (merge) the lca stats with the fitted stats
-
-
-Now lets merge the aggregated results from metaDMG and do some damage plots
-```
-for file in  *.bdamage.gz.stat.gz ;  do echo "$file"; zcat "$file" | tail -n +2| awk -v filename="$file" '{print filename "\t" $0}' >> metadmg_data2.tsv ; done
-head -1 *.bdamage.gz.stat.gz > metadmg_header.tsv
-cat metadmg_header.tsv metadmg_data2.tsv > metadmg_data_final.tsv
-```
-
-```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/scratch/groupX/day2/metadmg_data_final.tsv /path/to/your/Downloads/
-```
-
-We can now parse all our alignments for each read to a taxonomic classifier in this case we use [ngsLCA](https://github.com/miwipe/ngsLCA). But before this can be done ngsLCA assumes that the bam/sam files are sorted by readID. Therefore we flagged the option -N in bam-filter, which sorts the filtered bam by readID.
-
-### ngsLCA a naive least common ancestor algorithm
-
-The ngsLCA (next generation sequence Lowest Common Ancestor algorithm) toolkit includes two modules, ngsLCA main program and ngsLCA R package. The ngsLCA main program provides a fast and flexible taxonomic classification of DNA reads aligned to reference databases containing multiple organisms. The classification builds upon the NCBI taxonomy and performs a naïve lowest common ancestor assignment for reads with multiple alignments against different references. The command line tool outputs a text file in "lca" format. Normally we would download the NCBI taxonomy dump files simultaneously with the databases e.g. RefSeq https://www.ncbi.nlm.nih.gov/refseq/, NCBI genomes and nt to ensure overlap between versions. You can explore this after the course through guide https://github.com/miwipe/ngsLCA. In this tutorial we will use a subset of this database combined with a subset of microbial genomes from GTDB https://gtdb.ecogenomic.org/ that has been made compatible with the ncbi taxonomy. It is possible to use a set of custom reference genomes, but one needs to ensure that the accession number in the fasta header of the reference is linking to a taxid and so forth. and that all confines to the NCBI taxonomy format.
-
-```
-module load ngslca
-```
-
-Now let's call on ngsLCA
+```bash
+samtools view ${sample}.bam | head -5 | awk '{print $10}'   # column 10: the read sequence
 ```
-ngsLCA
-```
-this should results in ngsLCA print the version number and the command with options. Like:
-
-	-> ngslca version: 0.9 (htslib: 1.22.1) build(Dec 15 2024 08:12:14)
-	-> ./ngsLCA -names -nodes -acc2tax [-editdist[min/max] -simscore[low/high] -minmapq -discard] -bam 
-
-OBS. Please note that the similarity can be set as an edit distance [-editdist[min/max]], i.e., number of mismatches between the read to reference genome, or as a similarity distance (average nucleotide identity - ANI) [-simscore[low/high]], i.e., percentage of mismatches between the read to reference genome. Edit distance can be a number between 0-10, while the similarity score is a number between 0-1. We have seen this ANI before, as a mean for filtering and as an example of how it is calculated from the bam. 
-
-Please discuss in your group what could be a good set of options and note down why you have chosen these. Hint: the mapping quality of the
-
-The ngsLCA algorithm has been implemented and is now continued inside another program we call metaDMG, so lets go to the environment 
-
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 --mem=1G --time=00:05:00 /projects/course_3/data/ngsDMG/metaDMG-cpp/metaDMG-cpp lca
-```
 
-Now this should print near to identical command options as the ngsLCA command. If this works let's set metaDMG lca to run. 
+Every alignment record also carries optional tag fields at the end of the
+line, including `NM:i:<n>` — the **edit distance**, the number of
+mismatches between the read and the reference it aligned to. Pull it out
+and compute %identity by hand — the exact calculation Unicorn's ANI
+statistic automates for you:
 
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 --mem=1G --time=00:05:00 /projects/course_3/data/ngsDMG/metaDMG-cpp/metaDMG-cpp lca -bam PRI-TJPGK-CATN-26-28.filtered.bam -names /projects/course_3/data/day1/taxonomy/names.dmp -nodes /projects/course_3/data/day1/taxonomy/nodes.dmp -acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -weighttype 1 -fix_ncbi 0 -out PRI-TJPGK-CATN-26-28.filtered
+```bash
+samtools view ${sample}.bam | head -40 | awk '
+{
+  seq = $10
+  nm = -1
+  for (i = 12; i <= NF; i++) if ($i ~ /^NM:i:/) { split($i, a, ":"); nm = a[3] }
+  if (nm >= 0 && length(seq) > 0)
+    printf "%s\t%.1f%% identity\n", $1, (1 - nm/length(seq)) * 100
+}'
 ```
 
-Now make a list sorted by time and reversed to print the list of latest files created in the bottom. 
+### Exercise
 
-```
-ls -ltrh
-```
+1. Compare `samtools view -h`, `-H`, and plain `view` — what does each
+   actually show you?
+2. Count total alignment records with `-c`, and compare against the count
+   of unique read IDs (`samtools view ${sample}.bam | cut -f1 | sort -u | wc -l`).
+3. Run the %identity one-liner above on a handful of reads.
 
-If ngsCLA has finished its run you will have a .lca.gz, .bdamage.gz, rlens.gz and .stat.gz the two first files are the per-read taxonomic classification and the nucleotide mismatch matrices for each of the references. While the lca.gz is the per-read classification, the other files are data output that is used downstream by metaDMG dfit and aggregate options in order to produce are merged summary of damage, gc-content, read lengths and like. 
-So let's look at the log first.
 
-```
-more PRI-TJPGK-CATN-96-98.log 
-```
-If there were issues with finding accession numbers, from the reference genomes, that would be printed as an error here. And the read and its alignments will be ignored. 
+---
 
-Now let's have a look at your taxonomic profile for the sample, but zcat'ing the lca output. 
+## Part B — The Unicorn workflow
 
 ```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | head -40
+alnfilt   →   refstats   →   taxstats
+(clean up     (per-reference   (per-taxon
+alignments)    summary)         summary)
 ```
 
-This output contains per-read classification and each line is a unique read with its own classification. You can have a look at the .lca file format [here](https://github.com/miwipe/ngsLCA#the-output-file-lca-format). Now this is simple text manipulation that will allow you to parse the profile and to further plot this in R or however you usually visualize your data.
+### Step 1 — `alnfilt`
 
-Try cutting out the species names
+```bash
+/projects/course_3/apps/unicorn/unicorn alnfilt \
+  -b ${sample}.bam \
+  -t 4 --mode ALLTOP \
+  --outbam ${sample}.alnfilt.bam \
+  --outstat ${sample}.alnfilt.refstats \
+  --minani 93.00 --maxani 100.00
 ```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | cut -f 8 -d: | head -40
-```
 
-Try cutting out the taxonomic names of lowest taxonomic level each read has been classified to, sort them and count how many reads was classified to each.
-```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | tail -n +3 | cut -f 12 -d: | sort | uniq -c
-```
+| Flag | Meaning |
+|---|---|
+| `-b` | input BAM |
+| `-t` | threads |
+| `--mode ALLTOP` | keep all of a read's alignments that are tied for the top alignment score, rather than arbitrarily picking one |
+| `--outbam` | filtered BAM — only alignments that pass go here |
+| `--outstat` | quick per-reference stats file, written as a side effect |
+| `--minani` / `--maxani` | keep alignments whose identity to the reference falls in this range, as a **percentage** (0–100, not a 0–1 fraction) |
 
-Do you know any of these? Let's check the willow family "Salicaceae", using grep. 
+#### Check it worked: compare ANI before vs. after
 
-```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | grep 'Salicaceae' | head -10
-```
-Note, that the reads here are classified at different taxonomic levels.
-We can also grep out the metazoan e.g. animals.
+`--minani 93.00` should visibly shift the alignment-identity distribution
+upward — low-identity alignments get dropped. Reuse the %identity one-liner
+from Part A to pull every alignment's ANI out of both BAMs:
 
-```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | grep 'Metazoa' | cut -f 14 -d: | sort | uniq -c
+```bash
+ani_values() {
+  samtools view "$1" | awk '
+    {
+      seq = $10; nm = -1
+      for (i = 12; i <= NF; i++) if ($i ~ /^NM:i:/) { split($i, a, ":"); nm = a[3] }
+      if (nm >= 0 && length(seq) > 0) print (1 - nm/length(seq)) * 100
+    }'
+}
 
-```
-that looks like this
+ani_values ${sample}.bam         > ${sample}.ani_before.txt
+ani_values ${sample}.alnfilt.bam > ${sample}.ani_after.txt
 ```
-zcat PRI-TJPGK-CATN-26-28.filtered.lca.gz | grep 'Metazoa' | cut -f 14 -d: | sort | uniq -c
-   6787 "c__Mammalia"
-    125 "f__Elephantidae"
-   2344 "f__Hominidae"
-      3 "g__Loxodonta"
-      3 "k__Metazoa"
-    907 "l__Opisthokonta"
-    333 "o__Proboscidea"
-    560 "p__Chordata"
-```
-
-What does this tell you? Do you know these taxonomic levels? If not perhaps try and google it? You can also use other resources like [gbif.org](https://www.gbif.org/) to check for plant and animal geographical distributions. 
 
-Now we don't know if all these taxa are ancient or not, just that the reads are unique to the given level, within the similarity thresholds set. But to do the mapDamage exercise for each of these 505 species in this sample (and that is a low count compared to what you can classify in a given sample) would take a lot of time, first finding, downloading, indexing, mapping the uniquely classified reads to each corresponding genomes will take a looooooooong time. And then you will need to do this for all your samples, just to filter away taxa that show now damage, DNA fragmentation or have too few reads for this ancient DNA authentication. 
+Then a quick mean/median, no extra tools needed:
 
-## Plotting general statistics on the nature of the data from the lca output in R.
+```bash
+summarize() {
+  sort -n "$1" | awk '
+    { a[NR] = $1; sum += $1 }
+    END {
+      median = (NR % 2) ? a[(NR+1)/2] : (a[NR/2] + a[NR/2+1]) / 2
+      printf "n=%d  mean=%.2f%%  median=%.2f%%\n", NR, sum/NR, median
+    }'
+}
 
-Let's first start a shell on the allocated server
+echo -n "Before alnfilt: "; summarize ${sample}.ani_before.txt
+echo -n "After  alnfilt: "; summarize ${sample}.ani_after.txt
 ```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=6 --mem=50G --time=02:00:00 --pty bash
-```
 
-First we create and add header to a new file
-```
-echo "ID,Readlength,Count" > long_table.csv
-```
-# Loop over all lca.gz files and extract read length counts
-```
-for file in *lca.gz
-do
-    # Extract the sample ID from the filename
-    id=$(basename "$file" .filtered.lca.gz)
-
-    # Extract, sort, and count read lengths, then append to CSV
-    zcat "$file" | tail -n +3 | cut -f 3 | sort | uniq -c | sed 1d | \
-    awk -v id="$id" '{print id "," $2 "," $1}' >> long_table.csv
-done
-```
-```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/scratch/npl206/day2 /path/to/your/downloads_folder/
-```
-Then we download the table, use the rsync -av command above, but change the file you are downloading. 
+And the same comparison as a plot:
 
-Then in your R / Rstudio you can plot the data in any way you want, but there is an example below (OBS this is to be used in R/Rstudio)
-```
-# Load necessary library
+```r
 library(ggplot2)
+library(dplyr)
 
-# Read the combined table, remember to check that the path points to the long_table.csv file. 
-data <- read.csv("long_table.csv", header = TRUE,
-                 col.names = c("ID", "Readlength", "Count"))
+before <- read.table("PRI-TJPGK-CATN-26-28.ani_before.txt", col.names = "identity") |>
+  mutate(stage = "Before alnfilt")
+after <- read.table("PRI-TJPGK-CATN-26-28.ani_after.txt", col.names = "identity") |>
+  mutate(stage = "After alnfilt")
 
-# Remove any rows with missing values
-data <- na.omit(data)
+ani_df <- bind_rows(before, after) |>
+  mutate(stage = factor(stage, levels = c("Before alnfilt", "After alnfilt")))
 
-# Make a scatter plot of read length distributions
-myplot <- ggplot(data, aes(x = Readlength, y = Count)) +
-  geom_point(alpha = 0.6) +
-  facet_wrap(~ID, ncol = 2, scales = "free_y") +
-  theme_minimal() +
-  labs(title = "Read Length Distributions by Sample",
-       x = "Read length",
-       y = "Read count")
-myfile
-# Save to file
-ggsave("readlength_distributionTotal.pdf", myplot, width = 20, height = 20)
-```
-
-No go back to Mjolnir and the terminal. The plor can also be done per superkingdom or which taxonomic level you want. But then we need to do below, and then download this new long_table2.csv file (OBS will take 5 minutes or so).
-
-# Create a CSV file with a header
-```
-echo "ID,Category,Readlength,Count" > long_table2.csv
-
-for file in *lca.gz
-do
-    # Extract the sample ID from the filename
-    id=$(basename "$file" .filtered.lca.gz)
-
-    # Extract counts by kingdom and append to separate category files
-    zcat "$file" | grep -e 'Archaea' | cut -f 3 | sort -n | uniq -c | sed 1d | \
-        awk -v id="$id" '{print id "," "Archaea" "," $2 "," $1 }' >> Archaea_long_table.csv
-
-    zcat "$file" | grep -e 'Bacteria' -e 'bacteria' | cut -f 3 | sort -n | uniq -c | sed 1d | \
-        awk -v id="$id" '{print id "," "Bacteria" "," $2 "," $1 }' >> Bacteria_long_table.csv
-
-    zcat "$file" | grep -e 'Viridiplantae' | cut -f 3 | sort -n | uniq -c | sed 1d | \
-        awk -v id="$id" '{print id "," "Viridiplantae" "," $2 "," $1 }' >> Viridiplantae_long_table.csv
-
-    zcat "$file" | grep -e 'Virus' | cut -f 3 | sort -n | uniq -c | sed 1d | \
-        awk -v id="$id" '{print id "," "Virus" "," $2 "," $1 }' >> Virus_long_table.csv
-
-    zcat "$file" | grep -e 'Metazoa' | cut -f 3 | sort -n | uniq -c | sed 1d | \
-        awk -v id="$id" '{print id "," "Metazoa" "," $2 "," $1 }' >> Metazoa_long_table.csv
-done
-```
-# Merge all category-specific files into one long table
-```
-cat Archaea_long_table.csv Bacteria_long_table.csv Viridiplantae_long_table.csv Virus_long_table.csv Metazoa_long_table.csv >> long_table2.csv
-```
-
-Then we download the table, use the rsync -av command above, but change the file you are downloading. and plot is in R. Example:
-
-```
-# Load libraries
-library(ggplot2)
-library(viridisLite)
-
-# Read combined table
-data <- read.csv("long_table2.csv", header = TRUE,
-                 col.names = c("ID", "Category", "Readlength", "Count"))
-
-# Clean missing values if any
-data <- na.omit(data)
-
-# Plot per-category read length distribution
-plot2 <- ggplot(data, aes(x = Readlength, y = Count, fill = Category)) +
-  geom_area(alpha = 0.8) +
-  scale_fill_viridis_d() +
-  facet_wrap(~ID, scales = "free_y", ncol = 2) +
-  theme_minimal() +
+ggplot(ani_df, aes(x = identity, fill = stage)) +
+  geom_histogram(position = "identity", alpha = 0.6, binwidth = 0.5) +
+  geom_vline(xintercept = 93, linetype = "dashed", colour = "grey40") +
+  scale_fill_manual(values = c("#C44E52", "#55A868"), name = NULL) +
   labs(
-    title = "Read Length Distribution by Category",
-    x = "Read Length",
-    y = "Count"
+    title = "Alignment identity before vs. after alnfilt",
+    subtitle = "Dashed line = --minani 93.00",
+    x = "% identity (ANI)", y = "Alignment count"
   ) +
-  theme(plot.title = element_text(hjust = 0.5))
+  theme_bw(base_size = 12)
+```
 
-plot2
-# Save to file
-ggsave("readlength_distributionPerKingdom.pdf", plot, width = 13, height = 20)
+#### Try it yourself
+
+Run `alnfilt`, then the mean/median summary and the plot. Then try nudging
+`--minani` up and down (e.g. 0.9 vs. 0.95) and rerun everything — watch how
+the mean/median ANI and the histogram's cliff position change.
+
+### Step 2 — `refstats`
+
+```bash
+/projects/course_3/apps/unicorn/unicorn refstats \
+  -b ${sample}.alnfilt.bam \
+  -t 4 --minreads 3 \
+  --outbam ${sample}.alnfilt.unicorn.bam \
+  --outstat ${sample}.refstats \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp \
+  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp
+```
+
+| Flag | Meaning |
+|---|---|
+| `-b` | filtered BAM from `alnfilt` |
+| `--minreads` | drop references with fewer than this many supporting reads |
+| `--outbam` | BAM re-written after the `--minreads` cutoff |
+| `--outstat` | one row per surviving reference — breadth, coverage, ANI, etc. |
+| `--names` / `--nodes` | NCBI taxonomy files, used to attach a taxon name to each reference |
+
+### Step 3 — `taxstats`
+
+```bash
+/projects/course_3/apps/unicorn/unicorn taxstats \
+  -b ${sample}.alnfilt.bam \
+  -t 4 \
+  -o ${sample}.species.taxstats.bam \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp \
+  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz \
+  -k 17 \
+  --outstat ${sample}.species.taxstats \
+  --minreads 3 --rank species
+```
+
+| Flag | Meaning |
+|---|---|
+| `-b` | filtered BAM from `alnfilt` |
+| `-o` | output BAM, re-tagged with the taxon each read was collapsed into |
+| `--names` / `--nodes` | NCBI taxonomy files |
+| `--acc2tax` | maps each reference accession to its taxon ID |
+| `-k` / `--ksize` | k-mer size used internally to compute the duplicity statistic (default 17) — **not** the same as Bowtie2's `-k` in Day 1 (that one controls how many alignments get reported per read) |
+| `--outstat` | one row per taxon at the chosen rank — `refstats`, but merged up from reference-level to taxon-level |
+| `--minreads` | drop taxa with fewer than this many reads |
+| `--rank` | which taxonomic level to collapse to (`species`, `genus`, or `family`) |
+
+---
+
+## Part C — Reading Unicorn's statistics 
+
+### `refstats` vs. `taxstats`: per reference vs. per taxon
+
+The two files answer different questions:
+
+- **`refstats`** — one row per **reference sequence** (accession) that
+  survived `alnfilt`. Two different accessions
+  belonging to the same species get two separate rows.
+- **`taxstats`** — one row per **taxon** at the rank you asked for
+  (species/genus/family). Every reference belonging to that taxon gets
+  merged into a single row, with reads, coverage, etc. summed or averaged
+  across all of them.
+
+Think of `refstats` as "per reference sequence" and `taxstats` as "per organism (or
+genus, or family), zoomed out."
+
+Unicorn reports two types of statistics. **Per-read** statistics
+describe individual reads and drive the filtering decisions. **Per-reference / per-taxon** statistics describe the whole
+picture once reads are pooled together, and are what you'll actually read
+in `refstats` / `taxstats` — the last column below says which file(s) each
+one actually comes from.
+
+### 1. Per-read statistics
+
+| Statistic | What it shows | Watch for | Source |
+|---|---|---|---|
+| **Duplicity** | the average number of times a k-mer has been seen | duplicity close to 1 is equivalent to no duplicated k-mers, you can sometimes have low duplicity when coverage is high | `taxstats` (`duplicity`) |
+| **Dust complexity** | flags low-complexity reads (near-homopolymer or repetitive sequence, e.g. `AAAAAAAAAAAAAAAA`) | these get filtered before mapping (this is the `sga preprocess` step from Day 1) — they align everywhere and carry no real signal | `refstats` (`mdust`, `std_dust`) |
+| **Read length distribution** | mean/median/mode/min/max aligned read length | ancient DNA typically peaks short (often ~30–60 bp) and decays with a long tail — a flat distribution or a peak at your read-length cap can be a sign of modern contamination | both |
+| **ANI (Average Nucleotide Identity)** | how closely each aligned read matches the reference, as a percentage | a high, tight peak near 100% = confident matches to that exact reference; a wide or lower-centered spread means the reads are closer to a *relative* of the reference than the reference itself | both |
+
+### 2. Per-reference / per-taxon statistics
+
+| Statistic | What it shows | Watch for | Source |
+|---|---|---|---|
+| **Breadth of coverage** | the fraction of the reference genome with at least one read covering it | low breadth = reads pile onto one small region — weak evidence, even with a decent read count | both |
+| **Mean coverage** | average read depth across the genome | how much evidence you have overall, independent of *where* it sits | both |
+| **Coverage evenness / Gini coefficient** | how evenly depth is spread across covered positions | low Gini = depth is spread out evenly (good); high Gini = a handful of positions dominate the depth (suspicious — often a repeat region or artifact) | `refstats` only (`gini`, `n_gini`, `evenness_cov`) |
+| **Observed vs. expected breadth** | the ratio of the breadth you actually see to what you'd statistically expect given the read count | close to 1.0 = coverage matches expectation; well below 1.0 = patchy, reads are clumping instead of spreading out | both |
+| **End bias (TAD80)** | whether coverage concentrates near the two ends of the reference rather than spreading through the middle | end-biased coverage is a red flag — often an artifact of the reference assembly or repetitive terminal sequence, not real biological signal | `refstats` only (`tad80`) |
+| **Site density** | how many distinct covered positions there are per kb of reference | very sparse site density despite reasonable mean coverage means depth is concentrated in very few spots | both |
+
+
+### Exercise
+
+1. Run all three Unicorn steps on `${sample}.bam`.
+2. Open `${sample}.refstats` and pick any reference with a high read count
+
+   ```bash
+   column -t ${sample}.refstats | less -S
+   ```
+
+3. For that row, look through each per-reference statistic above and discuss the values. Would you think this taxon/reference is true biological signal. Explain why?
+
+### Visualizing `refstats` to pick thresholds
+
+Rather than guessing threshold values for `alnfilt`/`refstats` and hoping
+for the best, plot the statistics first and see where your data actually
+falls:
+
+NOTE: This is an example of what you can plot from the data. Please feel free to edit and explore further. 
+```r
+library(ggplot2)
+library(dplyr)
+
+refstats <- read.table("PRI-TJPGK-CATN-26-28.refstats", header = TRUE, sep = "\t")
+
+# illustrative thresholds — tune to your own data
+min_reads   <- 5
+min_ani     <- 95
+min_breadth <- 0.5
+
+refstats <- refstats |>
+  mutate(passes = n_reads >= min_reads & m_alnani >= min_ani & breath_cov >= min_breadth)
+
+ggplot(refstats, aes(x = breath_cov, y = m_alnani, colour = passes)) +
+  geom_point(size = 2.5, alpha = 0.85) +
+  scale_colour_manual(
+    values = c(`TRUE` = "#55A868", `FALSE` = "#C44E52"),
+    labels = c(`TRUE` = "Would pass", `FALSE` = "Would be filtered"),
+    name = NULL
+  ) +
+  geom_hline(yintercept = min_ani, linetype = "dashed", colour = "grey40") +
+  geom_vline(xintercept = min_breadth, linetype = "dashed", colour = "grey40") +
+  labs(title = "Which references would your thresholds keep?",
+       x = "Breadth of coverage", y = "Mean ANI (%)") +
+  theme_bw(base_size = 12)
 ```
 
 
-# metaDMG Taxonomic profiling and DNA damage estimation 
+**Exercise:** nudge `min_ani` and `min_breadth` up and down and re-render.
+How many references flip from green to red? What threshold would you go with and why?
 
-Estimating DNA damage across the taxonomy in a metagenome using `metaDMG` consists of three steps:
-(1) assign reads to taxa (LCA classification),
-(2) fit DNA damage patterns for authenticity checks,
-(3) aggregate results into a combined summary.
+### `refstats` column glossary
 
+The `refstats` header has 29 columns:
 
-### Step 1: Run Lowest Common Ancestor (LCA) classification.  
-This step assigns sequencing reads from the BAM file to taxa, using NCBI taxonomy (names, nodes, and accession-to-taxid mapping). It filters based on sequence similarity scores and outputs taxonomic assignments.  
-Below are examples of how to run metaDMG-cpp manually, but remember we already have run all steps on all samples in the bash script executed earlier. 
+(Yes, the tool really does spell it `breath_cov`, not `breadth_cov` —
+that's the real column name, keep it when you write scripts against this
+output. Typos happen to everyone don't let it take your breadth away.)
 
+**Reference & read counts**
+
+| Column | Meaning |
+|---|---|
+| `Id` | the reference/accession ID |
+| `Length` | reference sequence length (bp) |
+| `n_alns` | number of alignments assigned to this reference |
+| `n_reads` | number of reads mapped to reference (multi-mapping allowed) |
+
+**Read length**
+
+| Column | Meaning |
+|---|---|
+| `m_readl` / `std_readl` | mean / standard deviation of read length |
+| `md_readl` / `mo_readl` | median / mode read length |
+| `readl_min` / `readl_max` | shortest / longest read |
+
+**Alignment identity**
+
+| Column | Meaning |
+|---|---|
+| `m_alnnm` | mean edit distance (mismatches) per alignment |
+| `m_alnani` / `std_alnani` / `md_alnani` | mean / standard deviation / median ANI (%) |
+
+**Coverage & breadth**
+
+| Column | Meaning |
+|---|---|
+| `n_covbases` | number of reference bases covered by ≥ 1 read |
+| `m_cov` | mean depth across the *whole* reference (zero-coverage gaps included) |
+| `breath_cov` | breadth of coverage — fraction of the reference covered |
+| `exp_breath` | the breadth you'd *statistically expect*, given the read count |
+| `breath_ratio` | observed breadth ÷ expected breadth |
+| `m_covcovered` / `std_covcovered` | mean / standard deviation of depth, counted only over the *covered* positions (gaps excluded) |
+
+**Evenness & spread**
+
+| Column | Meaning |
+|---|---|
+| `evenness_cov` | how evenly depth is spread across covered positions |
+| `site_density` | distinct covered positions per kb of reference |
+| `entropy` / `n_entropy` | spread of read start positions (raw / normalized 0–1 — normalized is what you compare across references of different sizes) |
+| `gini` / `n_gini` | Gini coefficient of coverage across positions (raw / normalized) — 0 is perfectly even, higher is more concentrated |
+| `tad80` | filtering the top and bottom 10% of the coverage ditribution |
+
+**Read complexity**
+
+| Column | Meaning |
+|---|---|
+| `mdust` / `std_dust` | mean / standard deviation of the low-complexity ("Dust") score across this reference's reads |
+
+### Plotting `refstats` and `taxstats`
+
+You already have `${sample}.refstats` from the exercise above. Add
+genus-level `taxstats` too — the plots below need genera to compare across:
+
+```bash
+/projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
+  -o ${sample}.species.taxstats.bam \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
+  --outstat ${sample}.species.taxstats --minreads 3 --rank species
+
+/projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
+  -o ${sample}.genus.taxstats.bam \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
+  --outstat ${sample}.genus.taxstats --minreads 3 --rank genus
+
+  /projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
+  -o ${sample}.family.taxstats.bam \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
+  --outstat ${sample}.family.taxstats --minreads 3 --rank family
 ```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=5 --mem=80G --time=00:30:00 \
-/projects/course_3/data/ngsDMG/metaDMG-cpp/metaDMG-cpp lca \
-  --names /projects/course_3/data/day4/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day4/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz \
-  --sim_score_low 0.95 --sim_score_high 1.0 \
-  --how_many 30 --weight_type 1 --fix_ncbi 0 --threads 4 \
-  --bam PRI-TJPGK-CATN-26-28.filtered.bam \
-  --out_prefix PRI-TJPGK-CATN-26-28.filtered \
-  --names /projects/course_3/data/day4/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day4/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz \
-  --lca_rank species
+
+Exercise 
+Explore the taxstats at species, genus and family level the same way you did for refstats. What additional columns do you seen now compared to refstats? How do the values compare across the taxonomic ranks? 
+
+Download the files. Try and come up with some plots that might help with setting thresholds for filtering. You can get inspiration from this R script [`unicorn_stats_exploration.R`](unicorn_stats_exploration.R)
+
+---
+
+## Part D — Is it actually ancient? (metaDMG)
+
+Unicorn tells you *what* mapped and *how confidently*. It doesn't tell you
+whether those reads are genuinely ancient DNA rather than modern
+contamination that happened to map. That's what **metaDMG** is for.
+
+### The biology
+
+After an organism dies, cytosine bases in single-stranded overhangs at the
+ends of DNA fragments slowly deaminate into uracil, which sequencers read as
+thymine. The result: authentic ancient DNA shows an excess of **C→T
+substitutions concentrated at the 5′ end** of reads (mirrored by G→A at the
+3′ end), with the frequency **decaying** the further you move in from the
+fragment end. This decay curve is the classic authentication signature —
+often nicknamed the "smiley plot" because of its shape once you plot both
+ends of the fragment together.
+
+### Running metaDMG 
+
+NOTE: metaDMG only accepts BAM files sorted by read ID.
+
+```bash
+samtools sort -n -@ 4 -m 4G -o ${sample}.sort.alnfilt.bam ${sample}.alnfilt.bam
+
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp lca \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp \
+  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz \
+  --sim_score_low 0.93 --sim_score_high 1.0 \
+  --how_many 15 --weight_type 1 --lca_rank family \
+  --fix_ncbi 0 --threads 4 \
+  --bam ${sample}.sort.alnfilt.bam \
+  --out_prefix ${sample}.sort.alnfilt
+
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp dfit \
+  ${sample}.sort.alnfilt.bdamage.gz --threads 4 \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --showfits 2 --nopt 10 \
+  --nbootstrap 20 --seed 1234 --lib ss \
+  --out_prefix ${sample}.sort.alnfilt
+
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp aggregate \
+  ${sample}.sort.alnfilt.bdamage.gz \
+  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --lcastat ${sample}.sort.alnfilt.stat.gz \
+  --dfit ${sample}.sort.alnfilt.dfit.gz \
+  --out_prefix ${sample}.sort.alnfilt.agg
 ```
 
-### Step 2: Fit DNA damage patterns (dfit).  
-This step models characteristic ancient DNA damage (e.g., C→T and G→A substitutions). It helps evaluate authenticity of sequences and provides statistical fits.  
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=5 --mem=80G --time=00:30:00 \
-/projects/course_3/data/ngsDMG/metaDMG-cpp/metaDMG-cpp dfit \
-  PRI-TJPGK-CATN-26-28.filtered.bdamage.gz \
-  --showfits 2 --nopt 10 --lib ds \
-  --out PRI-TJPGK-CATN-26-28.filtered \
-  --names /projects/course_3/data/day4/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day4/taxonomy/nodes.dmp \
-  --threads 4
-```
+| Flag | Meaning |
+|---|---|
+| `--sim_score_low` / `--sim_score_high` | keep alignments whose similarity to the reference falls in this range (0–1) — same idea as Unicorn's ANI window, but this one is metaDMG's own |
+| `--how_many 15` | how many positions from each fragment end go into the damage estimate |
+| `--weight_type 1` | how a multi-mapping read's LCA assignment is weighted: `0` gives every alignment full weight (a read mapping to 3 places gets counted 3 times); `1` splits the read's weight fractionally across its alignments so it always sums to 1 read total. `1` is the recommended default |
+| `--lca_rank family` | rank to which the statistics are summarised |
+| `--fix_ncbi 0` | whether to auto-correct known NCBI taxonomy naming quirks |
+| `--showfits 2` | fit the damage-decay model at both ends of the read |
+| `--lib ss` | library type: single-stranded (`ss`) — this course's libraries are ssDNA, so damage is expected to concentrate at the 5′ end only (no complementary 3′ G→A signal the way double-stranded `ds` libraries show) |
 
-### Step 3: Aggregate results.  
-This combines outputs from the LCA classification and the DNA damage fitting. The result is a summary that links taxonomic assignments with DNA authenticity evidence. 
 
-``` 
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=5 --mem=80G --time=00:30:00 \
-/projects/course_3/data/ngsDMG/metaDMG-cpp/metaDMG-cpp aggregate \
-  PRI-TJPGK-CATN-26-28.filtered.bdamage.gz \
-  --names /projects/course_3/data/day4/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day4/taxonomy/nodes.dmp \
-  --lcastat PRI-TJPGK-CATN-26-28.filtered.stat.gz \
-  --dfit PRI-TJPGK-CATN-26-28.filtered.dfit.gz
+### Exploring the LCA output by hand
+
+The `lca` step above also writes `${sample}.sort.alnfilt.lca.gz` — one line
+per read, giving its full taxonomic classification path. 
+
+```bash
+zcat ${sample}.sort.alnfilt.lca.gz | head -20
 ```
 
-Lets make a merged output we can play with in R, OBS, remember to edit the header in the course_data.tsv file.
+Lets get all reads classified under Carnivora (foxes, bears, etc.)
 
-```
-for f in *filtered.bdamage.gz.stat.gz; do zcat "$f" | grep -v 'taxid' | awk -v fname="$f" -v OFS="\t" '{print fname, $0}' >> data_course_data.tsv; done
-zcat PRI-TJPGK-CATN-160-162.filtered.bdamage.gz.stat.gz | head -1 | awk -v OFS="\t" '{print "label", $0}' > header.tmp
-cat header.tmp data_course_data.tsv > course_data.tsv
+```bash
+zcat ${sample}.sort.alnfilt.lca.gz | grep 'Carnivora' | head
 ```
 
-Download the course_data.tsv file locally. 
+#### Exercise
 
-An Rscript example can be found here as a suggestion /projects/course_3/data/day2/scripts/aeGonmics_Euks20024.R  
+1. Pick a family you can see in the output (e.g. `grep 'Canidae'` if it's
+   present in your sample) and count how many reads were classified there
+   versus only resolved to a higher rank like order.
 
+### Reading the damage table, simply
+
+`aggregate` produces one row per taxon, with a block of columns per
+position from each end of the fragment — `fwdx0`, `fwdx1`, … `fwdx14` =
+observed C→T frequency at the 5′ end (position 0 is the very first base);
+`fwf0`, `fwf1`, … = the fitted/modelled frequency there; `fwdxConf0`, … =
+the confidence interval around each observed value. The **same five
+columns exist again, prefixed `bw` instead of `fw`, for the 3′ end**.
+
+| Column (real name) | What it means |
+|---|---|
+| `A` | amplitude of the damage signal — roughly, how strong the C→T frequency is right at position 0 |
+| `Zfit_new` | how well the exponential decay curve fits the observed data — higher means more confident (`Zfit_old` also exists, from an earlier fitting method — prefer `Zfit_new`) |
+| `nreads` | number of reads that went into this taxon's damage estimate |
+
+
+### Plotting damage decay + fragment length — download the script
+
+`aggregate` gives you one row
+*per taxon*. Pick a few differet genera
+
+```bash
+for GENUS in Vulpes SomeOtherGenus; do   # your good and bad examples
+  zcat ${sample}.sort.alnfilt.lca.gz | grep "$GENUS" | cut -f1 -d: > ${GENUS}.read_ids.txt
+
+  samtools view ${sample}.alnfilt.bam \
+    | awk 'NR==FNR{ids[$1]; next} $1 in ids {print length($10)}' ${GENUS}.read_ids.txt - \
+    > ${GENUS}.fraglen.txt
+done
 ```
-more /projects/course_3/data/day2/scripts/aeGonmics_Euks20024.R 
-``` 
 
-you will need to download all Rscripts in from this folder, the aeGonmics_Euks20024.R needs these other scripts to make the plots, please update the paths to these scripts when going through aeGonmics_Euks20024.R. 
+### Exercise
 
+Download [`metadmg_damage_plots.R`](metadmg_damage_plots.R) and open
+it in RStudio. 
+
+- plot **the taxa's C→T damage decay curves, at both ends** reading from `${sample}.sort.alnfilt.agg.stat.gz`;
+- Add Genera that you would like to visualise by updating the `genera_to_plot` variable.
+- Which taxa looks ancient?
+- plot **the taxa's fragment length distributions** from the
+  `<name>.fraglen.txt` files.
+- What thresholds would you set to classify a taxon as ancient? Why? See example threshold below:
+```r
+looks_ancient <- nreads   >= 500 &
+                  A        >= 0.10 &
+                  Zfit_new >= 2
 ```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/data/day2/scripts/* /path/to/your/downloads_folder/
 
+---
+
+## Part E — Merging output tables
+
+Right now the evidence for "is this taxon real, and is it ancient" is
+spread across separate files: Unicorn's `taxstats` tells you *how much and
+how confidently* something mapped; metaDMG's `aggregate` output tells you
+*whether it looks ancient*. 
+
+
+The version above works for one sample, but doesn't tag which sample each
+row came from — join two samples together without a `sample_id` column and
+you can no longer tell them apart, or filter/group by sample later. This
+version discovers every sample that has output, adds a `sample_id` column
+(the sample's file name with its extension stripped off) before anything
+gets combined, and joins in sample-level metadata afterwards:
+
+```bash
+module load gcc/13.2.0
+module load openjdk/20.0.0
+module load R
+cd /projects/course_3/scratch/$USER/day1
+R
+```
+Then in R
+```R
+# if libraries are not installed. try
+# install.libraries(c("dplyr", "readr", "purrr"))
+library(dplyr)
+library(readr)
+library(purrr)   # map_dfr() -- runs a function once per sample and stacks the results
+
+# Discover samples from post_mapping_sample.list if it exists (written by
+# day2_batch_post_mapping.sh), otherwise fall back to scanning for
+# *.species.taxstats files in the working directory. Either way we end up
+# with a plain character vector of sample_ids, e.g.
+# c("PRI-TJPGK-CATN-26-28", "PRI-TJPGK-CATN-96-98", ...) -- always the
+# sample's file name with its extension stripped off.
+sample_ids <- if (file.exists("post_mapping_sample.list")) {
+  readLines("post_mapping_sample.list")
+} else {
+  sub("\\.species\\.taxstats$", "", list.files(pattern = "\\.species\\.taxstats$"))
+}
+message("Found ", length(sample_ids), " sample(s): ", paste(sample_ids, collapse = ", "))
+
+# Reads one sample's taxstats file at one rank (species/genus/family), and
+# tags every row with which rank and which sample_id it came from -- both
+# needed later so rows from different samples/ranks don't get confused
+# with each other once everything is stacked together.
+read_taxstats <- function(sample_id, rank_name) {
+  path <- paste0(sample_id, ".", rank_name, ".taxstats")
+  if (!file.exists(path)) {
+    message("  [skip] ", path, " not found")
+    return(NULL)   # map_dfr() below silently drops NULLs, so a missing
+                    # file for one sample doesn't stop the others
+  }
+  read_tsv(path, show_col_types = FALSE) |>
+    rename(taxid = `#taxid`) |>   # readr keeps the literal "#taxid" header; rename it to something typeable
+    mutate(taxid = as.character(taxid), rank = rank_name, sample_id = sample_id)
+}
+
+# map_dfr(sample_ids, f) calls f() once per sample and row-binds every
+# result into one data frame -- here that's read_taxstats() called for
+# all three ranks, for every sample, all stacked into one table.
+taxstats_all <- map_dfr(sample_ids, function(s) {
+  bind_rows(read_taxstats(s, "species"), read_taxstats(s, "genus"), read_taxstats(s, "family"))
+})
+
+# Same idea as read_taxstats(), but for the metaDMG aggregate output --
+# one row per (sample, taxon) with all the damage statistics. Note:
+# metaDMG's own header does NOT include mean_alnani or duplicity -- those
+# are Unicorn-only columns, in taxstats_all above.
+read_damage <- function(sample_id) {
+  path <- paste0(sample_id, ".sort.alnfilt.agg.stat.gz")
+  if (!file.exists(path)) {
+    message("  [skip] ", path, " not found")
+    return(NULL)
+  }
+  read_tsv(path, show_col_types = FALSE) |>
+    mutate(taxid = as.character(taxid), sample_id = sample_id)
+}
+
+damage_all <- map_dfr(sample_ids, read_damage)
+
+# The actual merge: for every (sample_id, taxon) combination, attach the
+# matching metaDMG damage row onto the Unicorn taxstats row. Joining on
+# BOTH `sample_id` and `taxid` matters -- taxid alone would wrongly merge
+# the same taxon across DIFFERENT samples into one row, since taxids
+# repeat across samples but (sample_id, taxid) pairs don't. `suffix`
+# controls what gets appended to any column name that exists in BOTH
+# tables -- e.g. `name` and `rank` exist in both taxstats and metaDMG's
+# own output, so they become `name_unicorn`/`name_metadmg` and
+# `rank_unicorn`/`rank_metadmg`. Columns unique to one table (like
+# Unicorn's `mean_alnani`/`duplicity`, or metaDMG's `A`/`Zfit_new`) keep
+# their plain, un-suffixed name.
+merged <- taxstats_all |>
+  left_join(damage_all, by = c("sample_id", "taxid"), suffix = c("_unicorn", "_metadmg"))
+
+# ---------------------------------------------------------------------------
+# Bring in sample-level metadata (site, date, etc.), if you have it. This
+# course's metadata file ships at
+# /projects/course_3/data/day1/metadata/metadata.tsv and identifies each
+# sample by its `sample_id` column -- the same name used throughout this
+# script, so no renaming is needed for the join.
+# ---------------------------------------------------------------------------
+metadata_path <- "metadata.tsv"
+
+if (file.exists(metadata_path)) {
+  metadata <- read_tsv(metadata_path, show_col_types = FALSE)
+  # left_join keeps every row of `merged` and adds matching metadata
+  # columns; a sample with no metadata match just gets NA there, rather
+  # than being dropped from the table entirely.
+  merged <- merged |> left_join(metadata, by = "sample_id")
+  message("Joined metadata from ", metadata_path)
+} else {
+  message("No '", metadata_path, "' found -- skipping the metadata join. ",
+          "The merged table still has a `sample_id` column, so you can join ",
+          "metadata in later without rerunning any of the above.")
+}
+
+# Write the merged table as a TSV, ready to download and open in RStudio.
+write_tsv(merged, "merged_unicorn_metadmg_all_samples.tsv")
 ```
 
-In addition,  Prof. Eoghan Ó Muircheartaigh came back to me he now sent us the metadata related to the samples and site have a look and also lets dowload this too and use it in our plots `/projects/course_3/data/day1/metadata/metadata.tsv`.
+### Exercise
+
+Run unicorn and metaDMG steps for each of the samples (in a loop or parallel), and run the merging script once done. 
+
+---
+
+## Part F — Exploring filter thresholds interactively
+
+Every filtering decision so far — `alnfilt`'s `--minani`, `refstats`'s
+`--minreads`, the ANI/breadth thresholds you tried in Part C — has been
+"pick a value, rerun a command, wait." Now that Unicorn and metaDMG's
+output are merged into one table, you can explore thresholds directly in R
+instead: change a number, rerun, and immediately see which taxa flip from
+kept to removed — and why.
+
+Download [`dashboard.R`](dashboard.R) and open it in RStudio.
+
+It: # Comment this is to be updated. 
+- Loads a TSV file (we have previously generated this)
+- defines every threshold in one `FILTERS` list near the top — reads,
+  breadth, ANI, damage amplitude (`A`), damage fit confidence (`Zfit_new`), and
+  duplicity — so there's exactly one place to change a number;
+- prints how many taxa pass overall, and a breakdown of *why* each removed
+  taxon was dropped (which filter it failed first);
+- prints a table of the removed taxa themselves, with their actual values
+  next to each threshold, so you can see how close a borderline case was;
+- plots breadth-vs-ANI and damage-amplitude-vs-Zfit, both colored by
+  kept/removed, with dashed lines marking your current thresholds.
+
+---
+
+## Part G — Putting it all together: one script
+
+```bash
+#!/bin/bash
+# day2-pipeline.sh
+# Preprocessing (Day 1) -> Competitive mapping (Day 1)
+# -> Unicorn (Day 2) -> metaDMG damage (Day 2)
+# Usage: ./day2-pipeline.sh PRI-TJPGK-CATN-26-28.fq.gz
+
+set -euo pipefail
+
+SAMPLE="${1:?Usage: $0 <reads.fq.gz>}"
+BASE="${SAMPLE%.fq.gz}"
+DB="/projects/course_3/data/day1/db/aegenomics.db3"
+THREADS=4
+TAXDUMP="taxdump"
+
+log() { printf "[%s] %s\n" "$(date +%H:%M:%S)" "$1"; }
+
+# --- Preprocessing (Day 1) ---
+log "fastp"
+fastp -i "$SAMPLE" -o "${BASE}.ppm.fq" \
+  -V -D --dup_calc_accuracy 5 -g -x -q 30 -e 25 -l 30 -y -c -p \
+  -h "${BASE}.fastp.report.html" -w "$THREADS"
+
+log "vsearch"
+vsearch --fastx_uniques "${BASE}.ppm.fq" --fastqout "${BASE}.ppm.vs.fq" \
+  --minseqlength 30 --strand both
+
+log "sga preprocess"
+sga preprocess --dust-threshold=1 -m 30 "${BASE}.ppm.vs.fq" -o "${BASE}.ppm.vs.d4.fq"
+gzip -f "${BASE}.ppm.vs.d4.fq"
+
+# --- Competitive mapping (Day 1) ---
+log "bowtie2"
+bowtie2 --threads "$THREADS" -k 100 -x "$DB" \
+  -U "${BASE}.ppm.vs.d4.fq.gz" --no-unal \
+  2> "${BASE}.bowtie2.log" | samtools view -bS - > "${BASE}.bam"
+
+# --- Unicorn workflow (Day 2) ---
+log "/projects/course_3/apps/unicorn/unicorn alnfilt"
+/projects/course_3/apps/unicorn/unicorn alnfilt -b "${BASE}.bam" -t "$THREADS" --mode ALLTOP \
+  --outbam "${BASE}.alnfilt.bam" --outstat "${BASE}.alnfilt.refstats" \
+  --minani 93.00 --maxani 100.00
+
+log "/projects/course_3/apps/unicorn/unicorn refstats"
+/projects/course_3/apps/unicorn/unicorn refstats -b "${BASE}.alnfilt.bam" -t "$THREADS" --minreads 3 \
+  --outbam "${BASE}.alnfilt.unicorn.bam" --outstat "${BASE}.refstats" \
+  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp"
+
+log "/projects/course_3/apps/unicorn/unicorn taxstats (species/genus/family)"
+for rank in species genus family; do
+  /projects/course_3/apps/unicorn/unicorn taxstats -b "${BASE}.alnfilt.bam" -t "$THREADS" \
+    -o "${BASE}.${rank}.taxstats.bam" \
+    --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+    --acc2tax "/projects/course_3/data/day1/taxonomy/acc2taxid.map.gz" -k 17 \
+    --outstat "${BASE}.${rank}.taxstats" --minreads 3 --rank "$rank"
+done
+
+# --- metaDMG damage estimation (Day 2) ---
+log "sorting for metaDMG"
+samtools sort -n -@ "$THREADS" -m 4G \
+  -o "${BASE}.sort.alnfilt.bam" "${BASE}.alnfilt.bam"
+
+log "metaDMG lca"
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp lca \
+  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+  --acc2tax "/projects/course_3/data/day1/taxonomy/acc2taxid.map.gz" \
+  --sim_score_low 0.93 --sim_score_high 1.0 \
+  --how_many 15 --weight_type 1 --lca_rank family --fix_ncbi 0 --threads "$THREADS" \
+  --bam "${BASE}.sort.alnfilt.bam" \
+  --out_prefix "${BASE}.sort.alnfilt"
+
+log "metaDMG dfit"
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp dfit \
+  "${BASE}.sort.alnfilt.bdamage.gz" --threads "$THREADS" \
+  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+  --showfits 2 --nopt 10 \
+  --nbootstrap 20 --seed 1234 --lib ss \
+  --out_prefix "${BASE}.sort.alnfilt"
+
+log "metaDMG aggregate"
+/projects/course_3/apps/metaDMG-cpp/metaDMG-cpp aggregate \
+  "${BASE}.sort.alnfilt.bdamage.gz" \
+  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+  --lcastat "${BASE}.sort.alnfilt.stat.gz" \
+  --dfit "${BASE}.sort.alnfilt.dfit.gz" \
+  --out_prefix "${BASE}.sort.alnfilt.agg"
+
+log "Done. Key outputs: ${BASE}.{species,genus,family}.taxstats, ${BASE}.sort.alnfilt.agg.stat.gz, ${BASE}.sort.alnfilt.lca.gz"
+log "Next: pick a genus and build its fraglen.txt (Part D), then run"
+log "  metadmg_damage_plots.R, unicorn_stats_exploration.R, the Part E merge script, and explore_filters.R."
+```
+
+That's Day 2 and 3. You've now run, read, and interpreted — not just executed —
+the full chain: preprocessing, competitive mapping, Unicorn's coverage
+statistics, metaDMG's damage authentication, and merging both tools'
+output into one table ready for a dashboard or plotting script.
 
 
 

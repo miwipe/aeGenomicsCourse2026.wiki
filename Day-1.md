@@ -179,8 +179,7 @@ gzip ${sample}.ppm.vs.d4.fq
    | `GC(%)` | GC content — a sudden shift between stages can flag contamination |
 
 4. **Clean up intermediates.** Once `${sample}.ppm.vs.d4.fq.gz` exists and
-   looks right, the production pipeline deletes the in-between files —
-   they're just clutter once the final file is confirmed good:
+   looks right:
 
    ```bash
    rm ${sample}.ppm.fq ${sample}.ppm.vs.fq

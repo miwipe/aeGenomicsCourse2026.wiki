@@ -1,353 +1,329 @@
-# The command line, and the data 
+# Day 1 — Preprocessing & Competitive Mapping
 
-You will find all data in:
+Today you will work with a real sample from the cluster: **`PRI-TJPGK-CATN-26-28.fq.gz`**.
+Every command below is written to match the actual flags and file-naming
+convention used in the metagenomic pipeline, `holi.sh`. Today, you will learn step-by-step how the pipeline processes ancient environmental sequence data, and why each step is needed.
 
-```/projects/course_3/data/day1```
-
-So first order of business is to get to that location.
-
-```cd /projects/course_3/data/day1```
-
-Here you can only read the data. Go ahead, try to create a directory:
-
-```mkdir some_dir_name```
-
-So you can copy this data to your own folder under scratch space:
-
-```/projects/course_3/scratch/<KU-ID>``` 
-
-The main objective of these exercises is to familiarize yourself with the command line and common bioinformatic file formats at the same time. 
-
-## Exercises:
-
-1. Within slurm, never run analysis from a log in node unless you want to make some IT person ver angry
- ```bash
- srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=4 --mem=8G --time=02:00:00 --pty bash
- ```
-Remember, resources are finite, even compute ones. Soon you'll learn the art of only asking for what you need.
-
-2. Go to the course location and browse around
-```bash
-cd /projects/course_3
-```
-Everything you will need for today is located in ```day1```
-
-3. Better get the software that will be needed loaded
-```bash
-module load samtools
-module load bowtie2
-module load enhjoerning
-module load seqtk
-seqtk
-bowtie2
-samtools
-unicorn
-```
-You've got lots and lots of manuals to read :)
-
-4. Get yourself some juicy data
+## Setup
 
 ```bash
-cd /projects/course_3/people/<ku_id>
-cp /maps/projects/course_3/data/day1/db/aegenomics.db3.fasta .
-# or
-cd /projects/course_3/scratch
-mkdir <some_dir_name>
-cd <some_dir_name>
-cp /maps/projects/course_3/data/day1/db/aegenomics.db3.fasta .
-```
-
-5. Try also copying one of the fastq files. Check the ```fastq``` folder.
-
-6. How many sequences and bases in one of those fastq files?
-
-## Let's see some bio-info formats in action!!: 
-
-7. Let's check a fasta first
-
-```bash
-cd /projects/course_3/data/day1/db
-less -S aegenomics.db3.fasta #Navigate the file with up/down arrows. Exit the less command with q
-```
-
-8. Now let's look as a fastq
-```bash
-cd ../fastq
-zcat PRI-TJPGK-CATN-26-28.fq.gz | less -S
-```
-fastq files tend to be very large. Almost always they are stored in a compressed format. Always compress your fastq's
-
-9. For any given fastA|Q file we often want to know how many sequences are present in the file
-
-```bash
-cd ../db
-seqtk size aegenomics.db3.fasta
-```
-
-10. How does one of the fastq's look like?
-
-## How do Sequence AlignmMent files look? 
- 
-11. Have a look at a bam file (binary Sequence AlignMent)
-```bash
-cd ../results
-samtools view PRI-TJPGK-CATN-160-162.aegenomics.db3.bam | less -S
-```
-
-12. Include the header as well
-```bash
-samtools view -h PRI-TJPGK-CATN-160-162.aegenomics.db3.bam | less -S
-```  
-
-13. Get some statistics! 
- ```bash
- samtools flagstat PRI-TJPGK-CATN-160-162.aegenomics.db3.bam
- ```
-
-##Let's try playing with mapping
-
-14. Can you build an index?
-```bash
-cd ../db
-bowtie2-build aegenomics.db3.fasta aegenomics.db3
-```
-This is a tricky one, more likely than not it will fail
-
-15. Fortunately an index is already there for you to play. So try mapping one of the fastq's
-```bash
-cd ../fastq
-bowtie2 -x ../db/aegenomics.db3 PRI-TJPGK-CATN-112-114.fq.gz > PRI-TJPGK-CATN-112-114.sam
-``` 
-Convert to bam
-```bash
-samtools view -b PRI-TJPGK-CATN-112-114.sam > PRI-TJPGK-CATN-112-114.bam
-```
-
-## [unicorn](https://github.com/GeoGenetics/unicorn) and [bamfilter](https://github.com/genomewalker/bam-filter)
-
-With unicorn and bamfilter you can get a number of statistics from the alignment process
-
-16.Run bam-filter
-```bash
-module load bam-filter
-filterBAM filter ../results/PRI-TJPGK-CATN-112-114.aegenomics.db3.bam --stats PRI-TJPGK-CATN-112-114.aegenomics.db3.stats
-```
-
-17. Run unicorn
-```bash
-unicorn refstats -b ../results/PRI-TJPGK-CATN-112-114.aegenomics.db3.bam > ../results/PRI-TJPGK-CATN-112-114.aegenomics.db3.stats
-unicorn tidstats -b ../results/PRI-TJPGK-CATN-112-114.aegenomics.db3.bam -a ../taxonomy/acc2taxid.map2.gz -n ../taxonomy/names.dmp -d ../taxonomy/nodes.dmp
-```
-
-Take a look at the stats!!
-
-# Competitive mapping, quality controlled reads. (The Holi pipeline set-by-step) 
-Go to your working directory (wdir) and make a new folder called mapping
-
-```
-cd /projects/course_3/scratch/<KUID>
-mkdir day1
-cd day1
-```
-Make a symbolic link to one of the fastq files
-
-```
+mkdir -p /projects/course_3/scratch/$USER/day1
+cd /projects/course_3/scratch/$USER/day1
 ln -s /projects/course_3/data/day1/fastq/PRI-TJPGK-CATN-26-28.fq.gz .
-ls -lh
 ```
-(hint, to unlink it do `unlink PRI-TJPGK-CATN-26-28.fq.gz`)
 
-Let's check how the file looks to verify that it is a fastq file and that the file in fact have been trimmed. 
+Load the tools we need:
 
+```bash
+module load fastp vsearch sga bowtie2 samtools
 ```
+
+**Look at the raw data before doing anything to it:**
+
+```bash
 zcat PRI-TJPGK-CATN-26-28.fq.gz | head -40
 ```
-This prints the first 40 lines of the file to stdout. You might notice that all sequences are identical length. This is because the data has not been trimmed for adapter sequences.
 
-## let's trim the adapters
-We first load the module (programme) we need
-``` 
-module load fastp
-```
-Then lets call for the help page to find the usage information
-```
-fastp --help
+Then check if reads are all the same length:
+
+```bash
+zcat PRI-TJPGK-CATN-26-28.fq.gz | awk 'NR%4==2{print length($0)}' | sort -n | uniq -c
 ```
 
-Can you find the options in the page, what are the options doing? 
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=2 --mem=30G --time=00:15:00 fastp -i PRI-TJPGK-CATN-26-28.fq.gz -o PRI-TJPGK-CATN-26-28.trim.fq.gz -D --dup_calc_accuracy 5 -g -x -q 30 -e 25 -l 30 -y -p -h PRI-TJPGK-CATN-26-28.fastp.report.html -w 2
-```
-Besides from trimming the adapters, 
-## remove of duplicates using [vsearch](https://github.com/torognes/vsearch) and filter sequences shorter than 30Bp
-```
-vsearch --help
-```
-After viewing the options try and run the test.fq
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=2 --mem=30G --time=00:15:00 vsearch --fastx_uniques PRI-TJPGK-CATN-26-28.trim.fq.gz --fastqout PRI-TJPGK-CATN-26-28.vs.fq --minseqlength 30 --strand both
-```
-and we zip the file to compress the size. It is always good practice to compress your files when possible.
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=2 --mem=30G --time=00:15:00 gzip PRI-TJPGK-CATN-26-28.vs.fq
-```
-We can now check that the read count has changed in the files by simply counting the lines in each file
+If every read is one length, that's a strong sign it has **not** been
+adapter-trimmed yet — real fragments have a spread of lengths. That's exactly
+what preprocessing fixes.
+
+---
+
+## Part A — Preprocessing (three steps)
+
+`holi.sh` runs preprocessing in **three** chained steps, each producing a
+file whose name records what's been done to it so far:
 
 ```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 zcat PRI-TJPGK-CATN-26-28.trim.fq.gz | wc -l
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 zcat PRI-TJPGK-CATN-26-28.vs.fq.gz | wc -l
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 zcat PRI-TJPGK-CATN-26-28.fq.gz | wc -l
+sample.fq.gz  →  sample.ppm.fq  →  sample.ppm.vs.fq  →  sample.ppm.vs.d4.fq.gz
+                  (fastp)           (vsearch)             (sga + gzip)
 ```
 
-## Read length distribution of the raw data how does it look.
-```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 zcat PRI-TJPGK-CATN-26-28.vs.fq.gz | awk '{if(NR%4==2) print length($1)}' | sort -n | uniq -c > PRI-TJPGK-CATN-26-28.vs.fq.gz.read_length.txt
-```
-Now view this file in the terminal using `more` or `cat` or a text editor (`nano`).
+`ppm` = trimmed, `vs` = vsearch-deduplicated, `d4` = low-complexity filtered.
 
-You can also use the command below to view the distribution more graphically by copy and pasting the following command.
+### Step 1 — `fastp`
 
-```
-awk '
-{ c[$2]=$1; if ($1>max) max=$1 }                 # c[length]=count
-END {
-  for (l=30; l<=80; l++) if (l in c) {
-    n = int((c[l]/max)*60)                        # scale to 60 chars wide
-    printf "%4d | ", l
-    for (i=0;i<n;i++) printf "#"
-    printf " %d\n", c[l]
-  }
-}' PRI-TJPGK-CATN-26-28.vs.fq.gz.read_length.txt
+
+```bash
+sample=PRI-TJPGK-CATN-26-28
+
+fastp \
+  -i ${sample}.fq.gz \
+  -o ${sample}.ppm.fq \
+  -V \
+  -D --dup_calc_accuracy 5 \
+  -g -x -q 30 -e 25 -l 30 -y -c -p \
+  -h ${sample}.fastp.report.html \
+  -w 2
 ```
 
-If you want to download the read length file(s) to your local computer so you can work with them in R or another program, you can use rsync. For example:
+This is `holi.sh`'s single-end `fastp` call verbatim. Every flag, in plain
+terms:
 
-```
-rsync -av <KUID>@mjolnirgate01fl:/projects/course_3/scratch/<KUID>/*.read_length.txt /path/to/your/folder/
-```
+| Flag | Meaning |
+|---|---|
+| `-i` | input FASTQ |
+| `-o` | output FASTQ |
+| `-V` | verbose logging |
+| `-D` | enable deduplication |
+| `--dup_calc_accuracy` | how carefully to check for duplicates, 1 (fast/loose) to 6 (slow/strict) |
+| `-g` | detect and trim polyG tails (default 10 bp) — a common Illumina NovaSeq artifact |
+| `-x` | detect and trim polyX tails (default 10 bp) |
+| `-q 30` | a base needs Q30+ (PHRED) to count as high quality |
+| `-e 25` | discard the read if its **average** quality is below Q25 |
+| `-l 30` | discard reads shorter than 30 bp after trimming |
+| `-y` | enable low-complexity filtering — the percentage of bases that differ from the *next* base has to clear a threshold (default 30, tunable with `-Y`) |
+| `-c` | base correction using overlap information — only really acts on paired-end reads, but `holi.sh` always includes it |
+| `-p` | overrepresented-sequence analysis (counts sequences of length 10/20/40/100 bp), feeds the HTML report |
+| `-h` | write an HTML QC report — open this in a browser |
+| `-w` | number of worker threads |
 
-In this command, replace `<KUID>` with your user ID on the cluster, and replace `/path/to/your/folder/` with the destination folder on your local machine.
+> **If your data were paired-end** (separate `R1`/`R2` files), the
+> command adds three more flags and merges the pair into one
+> read: `-I <R2 file>` (reverse input), `-m --merged_out <sample>.ppm.fq`
+> (merge forward+reverse into one output), and
+> `--detect_adapter_for_pe` (auto-detect adapters using both reads instead
+> of guessing from one). Everything else stays the same. Today's file is
+> already single-end, so we skip those three.
 
-The wildcard `*` ensures that all files ending with `.read_length.txt` are copied from the remote directory to your local directory.
+### Step 2 — `vsearch` removal of PCR duplicates
 
-If you want to upload files from your local machine back to the cluster, you simply reverse the order of the paths. For example:
-
-```
-rsync -av /path/to/your/folder/*.read_length.txt <KUID>@mjolnirgate01fl:/projects/course_3/scratch/<KUID>/
-```
-# Group assignment 
-## Competitive mapping
-
-Once your reads have been quality-checked, the next step is to align them to a reference database. This stage is critical because both the choice of alignment tool and the database itself strongly influence the accuracy and sensitivity of your results.
-
-Two of the most widely used aligners are `Bowtie2` and `BWA`. `Bowtie2` is fast and memory-efficient, making it well suited for mapping short reads when speed is important. `BWA`, on the other hand, is highly versatile and accurate, offering different modes optimized for different read types and experimental setups. Both tools serve the same general purpose of mapping short DNA reads to a reference genome, but the best choice depends on the specific needs of your project. However, `Bowtie2` has a vital option that `BWA` lacks, it allows for parsing multiple alignments per read, which makes it ideal for competitive mapping.
-
-Instead of alignment, some workflows rely on k-mer–based classification tools such as `Kraken2`, `Kraken-Uniq`, and `Kaiju`. These are extremely fast and perform well for assigning taxonomic labels to DNA sequences, but they typically sacrifice accuracy and are limited to classification rather than providing detailed alignment information.
-
-In this tutorial, the focus is on `Bowtie2`. The main reason is that ancient environmental DNA often consists of very short molecules, sometimes only 30–100 base pairs long. Bowtie2’s default end-to-end alignment mode is particularly suitable for handling such fragments. Another advantage is that Bowtie2 allows a single read to align to multiple references, a feature not offered by BWA. This flexibility is important because conserved genomic regions across different species can recruit identical reads. Under default mapper settings these reads usually receive low mapping quality and are filtered out, but in the context of environmental DNA analysis they may still hold valuable taxonomic information.
-
-**Equally important is the choice of database**. The database largely determines how specific and sensitive your analysis will be. A large or complex database increases sensitivity but can slow the process down, while a smaller one may miss real matches. In practice, there is always a trade-off between speed, sensitivity, and specificity, and the optimal balance depends on the goals of your study. 
-
-### Choose your groups working dir for the assignment, there is also a folde with your group name e.g. group01, group02, group03..
-```
-cd /projects/course_3/scratch/groupX
-```
-### Link the 6 sequencing files provided for Prof. Brown’s samples
-```
-ln -s /projects/course_3/data/day1/fastq/*fq.gz .
-```
-
-Let's first test that the command works
-
-```
-module load bowtie2 samtools   
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=5 --mem=50G --time=00:15:00 bowtie2 --threads 5 -k 100 -x /projects/course_3/data/day1/db/aegenomics.db3 -U fastq/PRI-TJPGK-CATN-26-28.vs.fq.gz --no-unal | samtools view -bS - > PRI-TJPGK-CATN-26-28.bam
+```bash
+vsearch \
+  --fastx_uniques ${sample}.ppm.fq \
+  --fastqout ${sample}.ppm.vs.fq \
+  --minseqlength 30 \
+  --strand both
 ```
 
-It should now print something like this to stdout
+| Flag | Meaning |
+|---|---|
+| `--fastx_uniques` | find duplicate sequences in the FASTQ/FASTA input |
+| `--fastqout` | write the deduplicated reads here |
+| `--minseqlength` | minimum read length to keep |
+| `--strand both` | check for duplicates on either strand — a molecule sequenced from the opposite strand is still the same duplicate |
+
+`fastp -D` already deduplicated using a fast hash; `vsearch` is a second,
+stricter, sequence-level pass that catches anything left over.
+
+### Step 3 — `sga preprocess` (low-complexity filter)
+
+This is the step the simplified version of this material skipped, but
+`holi.sh` always runs it — low-complexity (near-homopolymer, repetitive)
+reads map everywhere non-specifically and need to go before mapping:
+
+```bash
+sga preprocess \
+  --dust-threshold=1 \
+  -m 30 \
+  ${sample}.ppm.vs.fq \
+  -o ${sample}.ppm.vs.d4.fq
+
+gzip ${sample}.ppm.vs.d4.fq
 ```
-3667390 reads; of these:
-  3667390 (100.00%) were unpaired; of these:
-    3471919 (94.67%) aligned 0 times
-    87358 (2.38%) aligned exactly 1 time
-    108113 (2.95%) aligned >1 times
-5.33% overall alignment rate
+| Flag | Meaning |
+|---|---|
+| `--dust-threshold=1` | measure of read complexity based on  trinucleotide counts. filter reads with dust score above 1 |
+| `-m` | minimum read length |
+
+### Exercise A
+
+1. Run all three steps above.
+2. Count reads at every stage. Why do we divide by 4?:
+
+   ```bash
+   for f in ${sample}.fq.gz ${sample}.ppm.fq ${sample}.ppm.vs.fq ${sample}.ppm.vs.d4.fq.gz; do
+     echo "$f: $(zcat -f "$f" | wc -l | awk '{print $1/4}') reads"
+   done
+   ```
+
+3. **Get the full picture with `seqkit stats`**. Here we will generate a TSV with one row per step. We will reuse these for plotting later (in Part C, and again in Day 2):
+
+   ```bash
+   module load seqkit
+
+   echo -e "stage\tnum_seqs\tsum_len\tmin_len\tavg_len\tmax_len\tQ1\tQ2\tQ3\tsum_gap\tN50\tN50_num\tQ20(%)\tQ30(%)\tAvgQual\tGC(%)\tsum_n" \
+     > ${sample}.seqkit_stats.tsv
+
+   for pair in "${sample}.fq.gz:raw" "${sample}.ppm.fq:trimmed" \
+               "${sample}.ppm.vs.fq:deduplicated" "${sample}.ppm.vs.d4.fq.gz:final"; do
+     f="${pair%%:*}"; label="${pair##*:}"
+     stats=$(seqkit stats -a -T "$f" \
+       | awk 'NR==2 {OFS="\t"; for (i=4; i<=NF; i++) printf "%s%s", $i, (i==NF?ORS:OFS)}')
+     echo -e "${label}\t${stats}"
+   done >> ${sample}.seqkit_stats.tsv
+
+   column -t ${sample}.seqkit_stats.tsv
+   ```
+
+   `seqkit stats -a -T` prints one tab-separated line per file (`-T`) with
+   every available statistic (`-a`); the `awk` just drops the first three
+   columns (file name, format, type) so each row lines up under the header
+   above. 
+
+   | Column | Meaning |
+   |---|---|
+   | `num_seqs` | number of reads at this stage |
+   | `sum_len` | total bases across all reads |
+   | `min_len` / `avg_len` / `max_len` | shortest, average, longest read |
+   | `Q1` / `Q2` / `Q3` | length quartiles — spread, not just the average |
+   | `N50` | higher means longer sequences on average, lower means shorter sequences on average |
+   | `Q20(%)` / `Q30(%)` | % of bases with quality ≥ Q20 / ≥ Q30 |
+   | `GC(%)` | GC content — a sudden shift between stages can flag contamination |
+
+4. **Clean up intermediates.** Once `${sample}.ppm.vs.d4.fq.gz` exists and
+   looks right, the production pipeline deletes the in-between files —
+   they're just clutter once the final file is confirmed good:
+
+   ```bash
+   rm ${sample}.ppm.fq ${sample}.ppm.vs.fq
+   ```
+5. Generate and eyeball the read-length distribution of the final file:
+
+   ```bash
+   zcat ${sample}.ppm.vs.d4.fq.gz | awk 'NR%4==2{print length($0)}' \
+     | sort -n | uniq -c > ${sample}.readlen.txt
+
+   awk '
+   { c[$2]=$1; if ($1>max) max=$1 }
+   END {
+     for (l=30; l<=80; l++) if (l in c) {
+       n = int((c[l]/max)*60)
+       printf "%4d | ", l
+       for (i=0;i<n;i++) printf "#"
+       printf " %d\n", c[l]
+     }
+   }' ${sample}.readlen.txt
+   ```
+
+Try it yourself: adjust `-q`, `-e`, `-l` in the `fastp` command (or
+`--dust-threshold`/`-m` in `sga preprocess`) and rerun the whole chain —
+watch how the read counts, `seqkit_stats.tsv`, and the length histogram
+shift with each change.
+
+---
+
+## Part B — Competitive mapping
+
+Now map the cleaned reads with Bowtie2, allowing each read to report up to
+100 alignments (`-k 100`) instead of just the single best one — this is what
+"competitive mapping" means, and it's the reason Bowtie2 (not BWA) is used
+here.
+
+```bash
+k=100
+bowtie2 \
+  --threads 5 -k $k \
+  -x /projects/course_3/data/day1/db/aegenomics.db3 \
+  -U ${sample}.ppm.vs.d4.fq.gz \
+  --no-unal \
+  2> ${sample}.bowtie2.log \
+  | samtools view -bS - > ${sample}_k${k}.bam
 ```
-Before moving on to the group assignment, take a moment to reflect on these mapping statistics. What do they tell you about the data and the overall alignment rate?
 
-Hint: In metagenomic datasets, what would you expect to align to a reference genome database, would this be high or is it natural to see only a small fraction mapping? And why?
+> **On `-k`:** `-k 100` is enough for a small demonstration database like
+> `aegenomics.db3`. The full holi.sh pipeline maps against a eukaryotic
+> reference split into 129 separate chunks, and there `-k` goes up to
+> `1000` — a larger, more genome-rich database means a read can plausibly
+> have far more equally-good origins.
 
+### Exercise B
 
-## Mapping your data
+1. Run the mapping command and read the summary printed to
+   `${sample}.bowtie2.log`. You should see something like:
 
-Now with the knowledge you have obtained in today's exercises please pair up in your groups and begin by
-1. draw an outline of a workflow for each step in which you plan to process the 6 samples from Prof. Brown. 
-2. for each step discuss with your group members which parameters to set and write down the arguments for selecting these. 
-3. if time permits you could also add the read length extraction and even a plot perhaps? 
+   ```
+   3667390 reads; of these:
+     3667390 (100.00%) were unpaired; of these:
+       3471919 (94.67%) aligned 0 times
+       87358 (2.38%) aligned exactly 1 time
+       108113 (2.95%) aligned >1 times
+   5.33% overall alignment rate
+   ```
 
-If you are comfortable with it you are welcome to make a loop that trims, deduplicates and maps all reads in all samples. But you can also find a bash script that will do the job `/projects/course_3/data/day1/scripts/`. 
+2. Find a read that aligned more than once and look at its alignment rows:
 
-Let's get the jobs in queue, but before you copy paste below command please change the group folder path to point it at you folder with the link to your fastq's
+   ```bash
+   ln -s ${sample}_k${k}.bam ${sample}.bam
+   samtools sort -o ${sample}.sorted.bam ${sample}.bam
+   samtools index ${sample}.sorted.bam
+   samtools view ${sample}.sorted.bam | awk '{print $1}' | sort | uniq -c | sort -rn | head
+   samtools view ${sample}.sorted.bam | grep "<read_id_here>"
+   ```
 
-First we make a list of the sample names excluding extensions to loop over, and make a directory for the log files 
+   Compare position (column 4) and mapping quality (column 5) across its
+   rows. What do you observe?
 
-```
-ll PRI-TJPGK-CATN-*fq.gz | awk '{print $9}' | cut -f1 -d. | uniq > sample.list
-mkdir logs
-```
+Try it yourself: rerun with a smaller `-k` (e.g. `-k 5`) and compare the
+alignment summary and how many multi-mapping reads you can still find.
 
-Next we set the bash script running. 
+---
 
+## Part C — QC statistics: from ad hoc checks to a formal, plottable table
 
-```
-sbatch --array=0-$(($(wc -l < sample.list)-1)) /projects/course_3/data/day1/scripts/trim_dedupe_map_array.sh
-```
+### Mapped vs. uniquely mapped reads
 
-### Monitoring your jobs in SLURM
-
-Once you submit a job with `sbatch`, SLURM gives you a `JobID` (e.g. 40202932). You can then use a few commands to check on it:
-
-1. See your jobs in the queue
-```
-squeue -u <KU-ID>
-```
-This shows all jobs you own, with their JobIDs, names, state (PD = pending, R = running), and time used.
-
-To see just one job:
-```
-squeue -j <JobID>
-```
-2. See details of a specific job
-```
-scontrol show job <JobID>
-```
-
-This prints all information SLURM has about the job: requested resources, working directory, reason if it’s pending, etc.
-
-3. Check job history (including completed/failed jobs)
-```
-sacct -j <JobID>
-```
-This shows the final state (e.g. COMPLETED, FAILED, CANCELLED), the exit code, and runtime.
-
-To see all your jobs today:
-```
-sacct -u <KU-ID> --starttime=00:00
+```bash
+samtools view -c ${sample}.bam                                # total alignment records
+samtools view ${sample}.bam | cut -f1 | sort -u | wc -l       # unique reads that mapped anywhere
 ```
 
-4. Check log files
+Total alignments does not have to equal the number of unique reads that mapped to the database. Why is this the case?
 
-Remember that your batch script writes output (stdout) and error (stderr) into the log files defined by:
-```
-#SBATCH -o logs/myjob_%A_%a.out
-#SBATCH -e logs/myjob_%A_%a.err
+### Build one QC row for this sample
+
+Pull the read counts straight out of the table you already built instead of
+recomputing them:
+
+```bash
+input=$(awk -F'\t' '$1=="raw"{print $2}' ${sample}.seqkit_stats.tsv)
+prepro=$(awk -F'\t' '$1=="final"{print $2}' ${sample}.seqkit_stats.tsv)
+total_aln=$(samtools view -c ${sample}.bam)
+uniq_mapped=$(samtools view ${sample}.bam | cut -f1 | sort -u | wc -l)
+
+echo -e "sample\tinput_reads\tpreprocessed_reads\ttotal_alignments\tunique_mapped_reads" > qc_summary.tsv
+echo -e "${sample}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
+column -t qc_summary.tsv
 ```
 
-So you can read them with:
-```
-ls -lh logs/
-tail -n 20 logs/myjob_<JobID>_<TaskID>.out
-less logs/myjob_<JobID>_<TaskID>.err
+### Plotting `qc_summary.tsv` — in RStudio, on your own computer
+
+This part runs locally, not on the cluster. Download `qc_summary.tsv` (and
+`metadata.tsv`, if you have it) to your own machine first:
+
+```bash
+USER=<KUID>
+DESTINATION=</path/to/your/folder/>
+rsync -av $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day1/qc_summary.tsv $DESTINATION
+rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/metadata/metadata.tsv $DESTINATION
 ```
 
-Now slurm will distribute the jobs, queue them and execute them once their turn and ressources are available. 
+Then download [`plot_qc_summary.R`](plot_qc_summary.R) into that same
+folder, open it in RStudio, and run it top to bottom (source the whole
+file, or step through it line by line — either works). It reads
+`qc_summary.tsv` — and, if `metadata.tsv` is present in the same folder,
+joins it in by `sample_id` — then, produces three plots (shown in RStudio's
+Plots pane, and also saved as PNGs):
+
+| Plot | What it shows |
+|---|---|
+| `qc_reads_per_stage.png` | reads remaining at each stage (input → preprocessed → uniquely mapped), one grouped bar per sample |
+| `qc_mapping_rate.png` | uniquely mapped reads as a % of preprocessed reads, per sample, with the batch average as a reference line |
+| `qc_multimapping_ratio.png` | total alignments per uniquely mapped read — how ambiguous the mapping was, per sample |
+
+
+### Exercise 
+
+1. Build the `qc_summary.tsv` row above for all other samples.
+2. Explore the results and QC in RStudio.
+
+
+
+Continue to [Day 2](day_2.md).

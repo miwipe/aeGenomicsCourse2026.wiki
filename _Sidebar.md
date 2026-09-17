@@ -10,9 +10,16 @@
   - [Part B - Competitive Mapping](Day-1#part-b--competitive-mapping)
   - [Part C - QC & Statistics](Day-1#part-c--qc-statistics-from-ad-hoc-checks-to-a-formal-plottable-table)
 - [Day 2](Day-2)
-  - [Taxonomic classification](Day-2#Taxonomic-classification-or-profiling)
-  - [ngsLCA - read classification](Day-2#ngslca-a-naive-least-common-ancestor-algorithm)
-  - [metaDMG - ancient DNA authentication](Day-2#metaDMG)
+  - [Part A - Mapping Output (BAM)](Day-2#part-a--mapping-output-bam)
+  - [Part B - The Unicorn workflow](Day-2#part-b--the-unicorn-workflow)
+  - [Part C - Unicorn Statistics](Day2#part-c--reading-unicorns-statistics
+)
+  - [Part D - Is it actually ancient? (metaDMG)](Day-2#part-d--is-it-actually-ancient-metadmg)
+  - [Part E - Merging output tables](Day-2#part-e--merging-output-tables
+)
+  - [Part F - Exploring Filtering thresholds](Day-2#part-f--exploring-filter-thresholds-interactively
+)
+  - [Part G - Dashboard](Day-2#part-g--putting-it-all-together-one-script)
 - [Day 3](Day-3)
   - [DNA authentication](Day-3#ancient-dna-authentication-in-time-series-data)
   - [Euka](Day-3#euka---a-tetrapodic-and-arthropodic-taxa-detection-from-modern-and-ancient-environmental-dna-using-pangenomic-reference-graphs)

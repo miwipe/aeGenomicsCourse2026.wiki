@@ -324,7 +324,7 @@ This part runs locally, not on the cluster. Download `qc_summary.tsv` (and
 > `cgk766` with your own KUID if necessary.
 
 ```bash
-USER=cgk766
+USER=<userID>
 DESTINATION=~/Downloads
 rsync -av $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day1/qc_summary.tsv $DESTINATION
 rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/metadata/metadata.tsv $DESTINATION

@@ -16,7 +16,7 @@ This guide introduces the most basic Slurm commands you need to run and manage j
 
 Slurm is an open-source workload manager that is widely used on high-performance computing (HPC) clusters. Its main job is to decide how the cluster’s resources—such as CPUs, memory, and GPUs—are shared fairly and efficiently among many users. With Slurm, researchers can run both quick interactive commands and larger, long-running batch jobs in a structured way. It also comes with tools for monitoring jobs, checking resource usage, and cancelling tasks if needed. This makes Slurm especially valuable because it allows multiple users to work on the same powerful system without conflicts, ensuring that the cluster is used effectively and everyone gets a fair share of computing power.
 
-Basic help/info about Mjonir https://mjolnirucph-help.freshdesk.com/support/home
+Basic help/info about Mjonir https://mjolnir-ucph.dk/docs/
 
 ## Connecting to Mjolnir
 To connect to Mjolnir, a connection to the KU-IT VPN is required using Cisco AnyConnect.

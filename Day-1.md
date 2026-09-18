@@ -8,7 +8,7 @@ convention used in the metagenomic pipeline, `holi.sh`. Today, you will learn st
 
 All server-side commands in this exercise must be run through Slurm rather
 than directly on the login node. After logging in to the server, start an
-interactive Slurm shell on the reserved teaching node:
+interactive Slurm shell on the reserved teaching node. Please only start one interactive slurm session per group.
 
 ```bash
 srun \

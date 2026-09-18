@@ -6,6 +6,28 @@ convention used in the metagenomic pipeline, `holi.sh`. Today, you will learn st
 
 ## Setup
 
+All server-side commands in this exercise must be run through Slurm rather
+than directly on the login node. After logging in to the server, start an
+interactive Slurm shell on the reserved teaching node:
+
+```bash
+srun \
+  --reservation=3610-26-00-00 \
+  --account=teaching \
+  --cpus-per-task=5 \
+  --time=04:00:00 \
+  --pty bash -l
+```
+
+Run all of the server-side commands below inside this Slurm shell. If you
+instead put commands into a Slurm job script, the script must include these
+two lines:
+
+```bash
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+```
+
 ```bash
 mkdir -p /projects/course_3/scratch/$USER/day1
 cd /projects/course_3/scratch/$USER/day1
@@ -295,18 +317,30 @@ column -t qc_summary.tsv
 ### Plotting `qc_summary.tsv` — in RStudio, on your own computer
 
 This part runs locally, not on the cluster. Download `qc_summary.tsv` (and
-`metadata.tsv`, if you have it) to your own machine first:
+`metadata.tsv`, if you have it) to your own machine first.
+
+> **Important:** Open a **new terminal on your own laptop** for the commands
+> below. Do not run them on the server or inside the Slurm shell. Replace
+> `cgk766` with your own KUID if necessary.
 
 ```bash
-USER=<KUID>
-DESTINATION=</path/to/your/folder/>
+USER=cgk766
+DESTINATION=~/Downloads
 rsync -av $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day1/qc_summary.tsv $DESTINATION
 rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/metadata/metadata.tsv $DESTINATION
+rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/plot_qc_summary.R $DESTINATION
 ```
 
-Then download [`plot_qc_summary.R`](plot_qc_summary.R) into that same
-folder, open it in RStudio, and run it top to bottom (source the whole
-file, or step through it line by line — either works). It reads
+The first time you connect, you may be asked:
+
+```text
+Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
+```
+
+Then enter your server password when prompted. The three files will be copied
+to your `Downloads` folder. Open `plot_qc_summary.R` in RStudio and run it top
+to bottom (source the whole file, or step through it line by line — either
+works). It reads
 `qc_summary.tsv` — and, if `metadata.tsv` is present in the same folder,
 joins it in by `sample_id` — then, produces three plots (shown in RStudio's
 Plots pane, and also saved as PNGs):

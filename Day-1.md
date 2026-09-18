@@ -14,6 +14,7 @@ interactive Slurm shell on the reserved teaching node. Please only start one int
 srun \
   --reservation=3610-26-00-00 \
   --account=teaching \
+  --mem=32G \
   --cpus-per-task=5 \
   --time=04:00:00 \
   --pty bash -l

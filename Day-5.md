@@ -13,7 +13,7 @@ We will map our putative ancient plague sequencing reads against the reference g
 first, some environment and program set up
 ​
 ```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=6 --mem=30G --time=03:00:00 --pty bash 
+srun -A teaching --reservation=3610-26-00-00 --cpus-per-task=6 --mem=30G --time=03:00:00 --pty bash 
 ```
 
 ```

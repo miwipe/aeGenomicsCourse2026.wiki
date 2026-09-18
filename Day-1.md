@@ -6,9 +6,7 @@ convention used in the metagenomic pipeline, `holi.sh`. Today, you will learn st
 
 ## Setup
 
-All server-side commands in this exercise must be run through Slurm rather
-than directly on the login node. After logging in to the server, start an
-interactive Slurm shell on the reserved teaching node. Please only start one interactive slurm session per group.
+All server-side commands in this exercise must be run through a worker node in the HPC rather than directly on the login node. After logging in to the server, connect to a worker node through an interactive session. Please only start one interactive session per group.
 
 ```bash
 srun \
@@ -32,7 +30,7 @@ two lines:
 ```bash
 mkdir -p /projects/course_3/scratch/$USER/day1
 cd /projects/course_3/scratch/$USER/day1
-ln -s /projects/course_3/data/day1/fastq/PRI-TJPGK-CATN-26-28.fq.gz .
+ln -s /projects/course_3/data/course_raw_data/PRI-TJPGK-CATN-26-28.fastq.gz .
 ```
 
 Load the tools we need:
@@ -44,41 +42,37 @@ module load fastp vsearch sga bowtie2 samtools
 **Look at the raw data before doing anything to it:**
 
 ```bash
-zcat PRI-TJPGK-CATN-26-28.fq.gz | head -40
+zcat PRI-TJPGK-CATN-26-28.fastq.gz | head -40
 ```
 
-Then check if reads are all the same length:
+If every read is the same length, that's a strong sign it has **not** been
+adapter-trimmed yet — ancient DNA fragments have a range of lengths typically lower than the sequencing read length. 
 
-```bash
-zcat PRI-TJPGK-CATN-26-28.fq.gz | awk 'NR%4==2{print length($0)}' | sort -n | uniq -c
-```
-
-If every read is one length, that's a strong sign it has **not** been
-adapter-trimmed yet — real fragments have a spread of lengths. That's exactly
-what preprocessing fixes.
+Why is this the case? 
 
 ---
 
-## Part A — Preprocessing (three steps)
+## Part A — Preprocessing
 
-`holi.sh` runs preprocessing in **three** chained steps, each producing a
-file whose name records what's been done to it so far:
+We will run preprocessing in **three** steps. We will keep track of what we have done by appending a suffix to the file name. This is a good practice to follow. 
 
+We will add the following suffixes:\
+`ppm` = Adapter trimmed using `fastp`\
+`vs` = Deduplicated using `vsearch`\
+`d4` = low-complexity reads removed using `sga`.
+
+Our FASTQ name changes as follows:
 ```
 sample.fq.gz  →  sample.ppm.fq  →  sample.ppm.vs.fq  →  sample.ppm.vs.d4.fq.gz
-                  (fastp)           (vsearch)             (sga + gzip)
 ```
 
-`ppm` = trimmed, `vs` = vsearch-deduplicated, `d4` = low-complexity filtered.
-
-### Step 1 — `fastp`
-
+### Step 1 — Adapter Trimming using `fastp`
 
 ```bash
 sample=PRI-TJPGK-CATN-26-28
 
 fastp \
-  -i ${sample}.fq.gz \
+  -i ${sample}.fastq.gz \
   -o ${sample}.ppm.fq \
   -V \
   -D --dup_calc_accuracy 5 \
@@ -87,8 +81,11 @@ fastp \
   -w 2
 ```
 
-This is `holi.sh`'s single-end `fastp` call verbatim. Every flag, in plain
-terms:
+#### What do the flags mean?
+You can print the `fastp` options using the following command.
+```bash
+fastp --help
+```
 
 | Flag | Meaning |
 |---|---|
@@ -108,6 +105,7 @@ terms:
 | `-h` | write an HTML QC report — open this in a browser |
 | `-w` | number of worker threads |
 
+
 > **If your data were paired-end** (separate `R1`/`R2` files), the
 > command adds three more flags and merges the pair into one
 > read: `-I <R2 file>` (reverse input), `-m --merged_out <sample>.ppm.fq`
@@ -115,6 +113,31 @@ terms:
 > `--detect_adapter_for_pe` (auto-detect adapters using both reads instead
 > of guessing from one). Everything else stays the same. Today's file is
 > already single-end, so we skip those three.
+
+Download the `PRI-TJPGK-CATN-26-28.fastp.report.html` report to see what `fastp` does.
+
+To download the report onto your local computer, open a new terminal.\
+Here we show you how to download the files to your Desktop into a folder called `aeGenomics2026` on a Mac. If you are using Windows, depending on how you connect to the server your method might vary. Let one of us know if this is the case.   
+```bash
+user=<KU ID>
+
+mkdir -p ~/Desktop/aeGenomics2026/results/fastp
+
+scp -r $user@mjolnirgate.unicph.domain:/projects/course_3/scratch/$user/day1/PRI-TJPGK-CATN-26-28.fastp.report.html ~/Desktop/aeGenomics2026/results/fastp/
+```
+
+You can navigate to the html on the File Browser to open it. Or you can run the following command from your local terminal.
+
+```bash
+open ~/Desktop/aeGenomics2026/results/fastp/PRI-TJPGK-CATN-26-28.fastp.report.html
+```
+
+#### Questions.
+1. How many reads were filtered?
+2. Were adapters detected in the data?
+3. What is the duplication percentage? 
+4. What is the mean length before and after filtering?
+5. What are the min and max lengths after filtering? 
 
 ### Step 2 — `vsearch` removal of PCR duplicates
 
@@ -126,6 +149,8 @@ vsearch \
   --strand both
 ```
 
+#### What do the flags mean?
+
 | Flag | Meaning |
 |---|---|
 | `--fastx_uniques` | find duplicate sequences in the FASTQ/FASTA input |
@@ -133,14 +158,11 @@ vsearch \
 | `--minseqlength` | minimum read length to keep |
 | `--strand both` | check for duplicates on either strand — a molecule sequenced from the opposite strand is still the same duplicate |
 
-`fastp -D` already deduplicated using a fast hash; `vsearch` is a second,
-stricter, sequence-level pass that catches anything left over.
+#### Questions.
+1. How many reads were filtered?
+2. Why were these reads filtered?
 
 ### Step 3 — `sga preprocess` (low-complexity filter)
-
-This is the step the simplified version of this material skipped, but
-`holi.sh` always runs it — low-complexity (near-homopolymer, repetitive)
-reads map everywhere non-specifically and need to go before mapping:
 
 ```bash
 sga preprocess \
@@ -156,18 +178,22 @@ gzip ${sample}.ppm.vs.d4.fq
 | `--dust-threshold=1` | measure of read complexity based on  trinucleotide counts. filter reads with dust score above 1 |
 | `-m` | minimum read length |
 
-### Exercise A
+#### Questions.
+1. How many bases were filtered?
 
-1. Run all three steps above.
-2. Count reads at every stage. Why do we divide by 4?:
+### Exercise
+
+Let us try and summarise how many reads were filtered at each stage.\
+To count reads at every stage, we can count the number of lines in the file and then divide it by 4.\
+Why do we divide by 4?
 
    ```bash
-   for f in ${sample}.fq.gz ${sample}.ppm.fq ${sample}.ppm.vs.fq ${sample}.ppm.vs.d4.fq.gz; do
+   for f in ${sample}.fastq.gz ${sample}.ppm.fq ${sample}.ppm.vs.fq ${sample}.ppm.vs.d4.fq.gz; do
      echo "$f: $(zcat -f "$f" | wc -l | awk '{print $1/4}') reads"
    done
    ```
 
-3. **Get the full picture with `seqkit stats`**. Here we will generate a TSV with one row per step. We will reuse these for plotting later (in Part C, and again in Day 2):
+**We can get the full picture with `seqkit stats`**. Here we will generate a TSV with one row per step. We will use these for plotting later:
 
    ```bash
    module load seqkit
@@ -175,7 +201,7 @@ gzip ${sample}.ppm.vs.d4.fq
    echo -e "stage\tnum_seqs\tsum_len\tmin_len\tavg_len\tmax_len\tQ1\tQ2\tQ3\tsum_gap\tN50\tN50_num\tQ20(%)\tQ30(%)\tAvgQual\tGC(%)\tsum_n" \
      > ${sample}.seqkit_stats.tsv
 
-   for pair in "${sample}.fq.gz:raw" "${sample}.ppm.fq:trimmed" \
+   for pair in "${sample}.fastq.gz:raw" "${sample}.ppm.fq:trimmed" \
                "${sample}.ppm.vs.fq:deduplicated" "${sample}.ppm.vs.d4.fq.gz:final"; do
      f="${pair%%:*}"; label="${pair##*:}"
      stats=$(seqkit stats -a -T "$f" \
@@ -201,13 +227,13 @@ gzip ${sample}.ppm.vs.d4.fq
    | `Q20(%)` / `Q30(%)` | % of bases with quality ≥ Q20 / ≥ Q30 |
    | `GC(%)` | GC content — a sudden shift between stages can flag contamination |
 
-4. **Clean up intermediates.** Once `${sample}.ppm.vs.d4.fq.gz` exists and
+**Clean up intermediates.** Once `${sample}.ppm.vs.d4.fq.gz` exists and
    looks right:
 
    ```bash
    rm ${sample}.ppm.fq ${sample}.ppm.vs.fq
    ```
-5. Generate and eyeball the read-length distribution of the final file:
+Generate and eyeball the read-length distribution of the final file:
 
    ```bash
    zcat ${sample}.ppm.vs.d4.fq.gz | awk 'NR%4==2{print length($0)}' \
@@ -216,7 +242,7 @@ gzip ${sample}.ppm.vs.d4.fq
    awk '
    { c[$2]=$1; if ($1>max) max=$1 }
    END {
-     for (l=30; l<=80; l++) if (l in c) {
+     for (l=30; l<=151; l++) if (l in c) {
        n = int((c[l]/max)*60)
        printf "%4d | ", l
        for (i=0;i<n;i++) printf "#"
@@ -225,19 +251,23 @@ gzip ${sample}.ppm.vs.d4.fq
    }' ${sample}.readlen.txt
    ```
 
+#### Question.
+Why is there a peak at 81 bases in the read length distribution?
+
+### Bonus Exercise 
+
 Try it yourself: adjust `-q`, `-e`, `-l` in the `fastp` command (or
 `--dust-threshold`/`-m` in `sga preprocess`) and rerun the whole chain —
 watch how the read counts, `seqkit_stats.tsv`, and the length histogram
 shift with each change.
 
+
 ---
 
 ## Part B — Competitive mapping
 
-Now map the cleaned reads with Bowtie2, allowing each read to report up to
-100 alignments (`-k 100`) instead of just the single best one — this is what
-"competitive mapping" means, and it's the reason Bowtie2 (not BWA) is used
-here.
+We can now map the cleaned reads with Bowtie2, allowing each read to report up to
+100 alignments (`-k 100`) instead of just the single best one. This is the reason Bowtie2 (not BWA) is used here.
 
 ```bash
 k=100
@@ -251,12 +281,12 @@ bowtie2 \
 ```
 
 > **On `-k`:** `-k 100` is enough for a small demonstration database like
-> `aegenomics.db3`. The full holi.sh pipeline maps against a eukaryotic
+> `aegenomics.db3`. The full `holi.sh` pipeline maps against a eukaryotic
 > reference split into 129 separate chunks, and there `-k` goes up to
 > `1000` — a larger, more genome-rich database means a read can plausibly
 > have far more equally-good origins.
 
-### Exercise B
+### Exercise
 
 1. Run the mapping command and read the summary printed to
    `${sample}.bowtie2.log`. You should see something like:
@@ -288,76 +318,118 @@ alignment summary and how many multi-mapping reads you can still find.
 
 ---
 
-## Part C — QC statistics: from ad hoc checks to a formal, plottable table
+## Part C — Submitting parallel jobs in slurm
+We have now completed preprocessing and mapping for one sample. Running these steps manually for every sample in a project would be time-consuming. Instead, we can use the HPC to process multiple samples in parallel by submitting a script to the Slurm scheduler. A script has already been prepared for you.
 
-### Mapped vs. uniquely mapped reads
-
+Run the following command to see the script:
 ```bash
-samtools view -c ${sample}.bam                                # total alignment records
-samtools view ${sample}.bam | cut -f1 | sort -u | wc -l       # unique reads that mapped anywhere
+cat /projects/course_3/data/day1/scripts/preprocessing_mapping.sh
 ```
 
-Total alignments does not have to equal the number of unique reads that mapped to the database. Why is this the case?
+Notice the following lines:
+```bash
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --mem=32G
+#SBATCH --cpus-per-task=5
+#SBATCH --time=04:00:00
+```
 
-### Build one QC row for this sample
+These lines request the resources that the script will need from the Slurm scheduler.
 
-Pull the read counts straight out of the table you already built instead of
-recomputing them:
+Also notice the line:
+```bash
+sample=$1
+```
+
+This lets us set the `sample` variable by passing a value as the first command-line argument when we run the script.
+
+For example, to run exactly the same steps for the sample we just processed, we would run the command (YOU DO NOT NEED TO RUN THIS COMMAND):
+```bash
+bash /projects/course_3/data/day1/scripts/preprocessing_mapping.sh PRI-TJPGK-CATN-26-28
+```
+
+This will set the `sample` variable in the script to `PRI-TJPGK-CATN-26-28`. 
+
+We also have 6 other samples. The sample IDs can be found in:
+`/projects/course_3/data/day1/metadata.tsv` 
+
+Try
+```bash
+column -t /projects/course_3/data/day1/metadata.tsv 
+```
+
+To run all the other samples, we need to write a `for` loop to submit 6 jobs to the slurm scheduler. 
 
 ```bash
-input=$(awk -F'\t' '$1=="raw"{print $2}' ${sample}.seqkit_stats.tsv)
-prepro=$(awk -F'\t' '$1=="final"{print $2}' ${sample}.seqkit_stats.tsv)
-total_aln=$(samtools view -c ${sample}.bam)
-uniq_mapped=$(samtools view ${sample}.bam | cut -f1 | sort -u | wc -l)
+for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}' | grep -v PRI-TJPGK-CATN-26-28); do
+  sbatch -J process_${sample} -o process_${sample}.out -D /projects/course_3/scratch/$USER/day1 /projects/course_3/data/day1/scripts/preprocessing_mapping.sh $sample
+done
+```
 
+Here:
+- `sbatch` tells the server to submit the script to the scheduler.\
+- `-J` names the job as `process_${sample}`
+- `-o` tells the scheduler to store the standard output (text that would be printed to screen) into a file `process_${sample}.out`
+- `-D` tells the scheduler to execute the script within this directory `/projects/course_3/scratch/$USER/day1`
+
+You can run:
+To see the status of the jobs you just submitted to the queue. 
+```bash
+squeue -u "$USER" -o "%.18i %.12P %.40j %.8u %.2t %.10M %.6D %R"
+```
+
+The `ST` column indicated the Status of the job.\
+`R` = running,\
+`PD` = pending.
+
+## Part D — QC Statistics
+Confirm all jobs have finished.
+```bash
+tail -n1 process_*.out
+```
+
+Should look something like this
+```bash
+==> process_PRI-TJPGK-CATN-112-114.out <==
+Finished!
+
+==> process_PRI-TJPGK-CATN-160-162.out <==
+Finished!
+
+==> process_PRI-TJPGK-CATN-224-226.out <==
+Finished!
+
+==> process_PRI-TJPGK-CATN-288-290.out <==
+Finished!
+
+==> process_PRI-TJPGK-CATN-96-98.out <==
+Finished!
+
+==> process_PRI-TJPGK-EC-1.out <==
+Finished!
+
+==> process_PRI-TJPGK-EC-3.out <==
+Finished!
+```
+
+Once all samples have finished pre-processing and alignment. We can collect some QC statistics. 
+
+```bash
 echo -e "sample\tinput_reads\tpreprocessed_reads\ttotal_alignments\tunique_mapped_reads" > qc_summary.tsv
-echo -e "${sample}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
-column -t qc_summary.tsv
+
+for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}'); do
+
+  input=$(awk -F'\t' '$1=="raw"{print $2}' ${sample}.seqkit_stats.tsv)
+  prepro=$(awk -F'\t' '$1=="final"{print $2}' ${sample}.seqkit_stats.tsv)
+  total_aln=$(samtools view -c ${sample}_k100.bam)
+  uniq_mapped=$(samtools view ${sample}_k100.bam | cut -f1 | sort -u | wc -l)
+
+  echo -e "${sample}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
+
+done
 ```
 
-### Plotting `qc_summary.tsv` — in RStudio, on your own computer
+### Bonus Exercise 
+Download the `qc_summary.tsv` file. Can you generate some summary plots to visualise the numbers of reads in the raw FASTQ file, how many reads were filtered in each preprocessing step, and finally how many reads mapped to the reference database. 
 
-This part runs locally, not on the cluster. Download `qc_summary.tsv` (and
-`metadata.tsv`, if you have it) to your own machine first.
-
-> **Important:** Open a **new terminal on your own laptop** for the commands
-> below. Do not run them on the server or inside the Slurm shell. Replace
-> `cgk766` with your own KUID if necessary.
-
-```bash
-USER=<userID>
-DESTINATION=~/Downloads
-rsync -av $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day1/qc_summary.tsv $DESTINATION
-rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/metadata/metadata.tsv $DESTINATION
-rsync -av $USER@mjolnirgate01fl:/projects/course_3/data/day1/plot_qc_summary.R $DESTINATION
-```
-
-The first time you connect, you may be asked:
-
-```text
-Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
-```
-
-Then enter your server password when prompted. The three files will be copied
-to your `Downloads` folder. Open `plot_qc_summary.R` in RStudio and run it top
-to bottom (source the whole file, or step through it line by line — either
-works). It reads
-`qc_summary.tsv` — and, if `metadata.tsv` is present in the same folder,
-joins it in by `sample_id` — then, produces three plots (shown in RStudio's
-Plots pane, and also saved as PNGs):
-
-| Plot | What it shows |
-|---|---|
-| `qc_reads_per_stage.png` | reads remaining at each stage (input → preprocessed → uniquely mapped), one grouped bar per sample |
-| `qc_mapping_rate.png` | uniquely mapped reads as a % of preprocessed reads, per sample, with the batch average as a reference line |
-| `qc_multimapping_ratio.png` | total alignments per uniquely mapped read — how ambiguous the mapping was, per sample |
-
-
-### Exercise 
-
-1. Build the `qc_summary.tsv` row above for all other samples.
-2. Explore the results and QC in RStudio.
-
-
-
-Continue to [Day 2](day_2.md).

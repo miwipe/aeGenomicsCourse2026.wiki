@@ -234,7 +234,7 @@ your laptop** (not on the server and not inside Slurm) and copy both ANI files.
 Replace `cgk766` with your own KUID if necessary:
 
 ```bash
-USER=cgk766
+USER=<userID>
 DESTINATION=~/Downloads
 scp $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day2/PRI-TJPGK-CATN-26-28.ani_before.txt $DESTINATION
 scp $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day2/PRI-TJPGK-CATN-26-28.ani_after.txt $DESTINATION

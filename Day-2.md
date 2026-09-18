@@ -7,31 +7,50 @@ hand, then run it through **Unicorn** (which resolves mapping ambiguity
 into a per-reference/per-taxon table), and finally through
 **metaDMG**, which tells us whether the reads actually *look ancient*.
 
-## Quick recap: get to a BAM file
+## Setup: start an interactive Slurm shell and create the Day 2 directory
 
-You already built this in Day 1. If you need to regenerate it, here are
-the same three preprocessing steps and the mapping command again:
+You already created the BAM in Day 1. Today we will work in a separate
+`day2` directory and copy the Day 1 BAM into it. After logging in to the
+server, start an interactive shell on the reserved teaching node:
+
+```bash
+srun \
+  --reservation=3610-26-00-00 \
+  --account=teaching \
+  --cpus-per-task=4 \
+  --mem=8G \
+  --time=04:00:00 \
+  --pty bash -l
+```
+
+Run the following setup commands inside that interactive Slurm shell:
 
 ```bash
 sample=PRI-TJPGK-CATN-26-28
 
-fastp -i ${sample}.fq.gz -o ${sample}.ppm.fq \
-  -V -D --dup_calc_accuracy 5 -g -x -q 30 -e 25 -l 30 -y -c -p \
-  -h ${sample}.fastp.report.html -w 2
+mkdir -p /projects/course_3/scratch/$USER/day2
+cd /projects/course_3/scratch/$USER/day2
+cp -n ../day1/${sample}.bam ${sample}.bam
+ln -sfn /projects/course_3/data/day1/fastq/${sample}.fq.gz ${sample}.fq.gz
+ln -sfn /projects/course_3/data/day1/metadata/metadata.tsv metadata.tsv
 
-vsearch --fastx_uniques ${sample}.ppm.fq --fastqout ${sample}.ppm.vs.fq \
-  --minseqlength 30 --strand both
+module load samtools
 
-sga preprocess --dust-threshold=1 -m 30 ${sample}.ppm.vs.fq -o ${sample}.ppm.vs.d4.fq
-gzip ${sample}.ppm.vs.d4.fq
-
-bowtie2 --threads 4 -k 100 -x /projects/course_3/data/day1/db/aegenomics.db3 \
-  -U ${sample}.ppm.vs.d4.fq.gz --no-unal \
-  2> ${sample}.bowtie2.log | samtools view -bS - > ${sample}.bam
+# Unicorn requires a newer libstdc++ than the system default.
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
 ```
 
-If any of this feels unfamiliar, go back to [Day 1](day_1.md) first — today
-builds directly on it.
+Use the interactive shell for the short inspection and checking commands in
+this material. The larger `samtools sort`, Unicorn, and metaDMG commands are
+provided as `sbatch` scripts. Every batch script includes:
+
+```bash
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+```
+
+If `${sample}.bam` is missing, return to [Day 1](day_1.md) and complete the
+preprocessing and mapping workflow first.
 
 ---
 
@@ -94,23 +113,59 @@ alignments)    summary)         summary)
 
 ### Step 1 — `alnfilt`
 
+Unicorn requires a BAM sorted by read name. Create the following batch script
+as `day2_unicorn_alnfilt.slurm` in your Day 2 directory:
+
 ```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-alnfilt
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=24G
+#SBATCH --time=02:00:00
+#SBATCH --output=day2-alnfilt-%j.out
+
+set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+module load samtools
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
+
+sample=PRI-TJPGK-CATN-26-28
+
+samtools sort -n -@ 4 -m 4G \
+  -o ${sample}.qsorted.bam \
+  ${sample}.bam
+
 /projects/course_3/apps/unicorn/unicorn alnfilt \
-  -b ${sample}.bam \
-  -t 4 --mode ALLTOP \
+  -b ${sample}.qsorted.bam \
+  --mode ALLTOP \
   --outbam ${sample}.alnfilt.bam \
-  --outstat ${sample}.alnfilt.refstats \
   --minani 93.00 --maxani 100.00
+
+echo "Exit code: $?"
+ls -la ${sample}.alnfilt.bam
 ```
+
+Submit it from the interactive shell:
+
+```bash
+sbatch day2_unicorn_alnfilt.slurm
+```
+
+Wait until the job has finished before continuing. You can check it with
+`squeue -u $USER` and inspect `day2-alnfilt-<jobid>.out`.
 
 | Flag | Meaning |
 |---|---|
 | `-b` | input BAM |
-| `-t` | threads |
 | `--mode ALLTOP` | keep all of a read's alignments that are tied for the top alignment score, rather than arbitrarily picking one |
 | `--outbam` | filtered BAM — only alignments that pass go here |
-| `--outstat` | quick per-reference stats file, written as a side effect |
 | `--minani` / `--maxani` | keep alignments whose identity to the reference falls in this range, as a **percentage** (0–100, not a 0–1 fraction) |
+
+This Unicorn build (`v2.5.0`) does not accept `-t` or `--outstat` for
+`alnfilt`; including either option makes it print the usage message and exit.
 
 #### Check it worked: compare ANI before vs. after
 
@@ -174,22 +229,60 @@ ggplot(ani_df, aes(x = identity, fill = stage)) +
   theme_bw(base_size = 12)
 ```
 
+To make this plot in RStudio on your own computer, open a **new terminal on
+your laptop** (not on the server and not inside Slurm) and copy both ANI files.
+Replace `cgk766` with your own KUID if necessary:
+
+```bash
+USER=cgk766
+DESTINATION=~/Downloads
+scp $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day2/PRI-TJPGK-CATN-26-28.ani_before.txt $DESTINATION
+scp $USER@mjolnirgate01fl:/projects/course_3/scratch/$USER/day2/PRI-TJPGK-CATN-26-28.ani_after.txt $DESTINATION
+```
+
 #### Try it yourself
 
 Run `alnfilt`, then the mean/median summary and the plot. Then try nudging
-`--minani` up and down (e.g. 0.9 vs. 0.95) and rerun everything — watch how
+`--minani` up and down (e.g. 90 vs. 95) and rerun everything — watch how
 the mean/median ANI and the histogram's cliff position change.
 
 ### Step 2 — `refstats`
 
+Create `day2_unicorn_refstats.slurm`:
+
 ```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-refstats
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=02:00:00
+#SBATCH --output=day2-refstats-%j.out
+
+set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
+
+sample=PRI-TJPGK-CATN-26-28
+
 /projects/course_3/apps/unicorn/unicorn refstats \
   -b ${sample}.alnfilt.bam \
   -t 4 --minreads 3 \
   --outbam ${sample}.alnfilt.unicorn.bam \
   --outstat ${sample}.refstats \
   --names /projects/course_3/data/day1/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp
+  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz
+
+ls -la ${sample}.alnfilt.unicorn.bam ${sample}.refstats
+```
+
+Submit it after the `alnfilt` job has completed:
+
+```bash
+sbatch day2_unicorn_refstats.slurm
 ```
 
 | Flag | Meaning |
@@ -198,21 +291,52 @@ the mean/median ANI and the histogram's cliff position change.
 | `--minreads` | drop references with fewer than this many supporting reads |
 | `--outbam` | BAM re-written after the `--minreads` cutoff |
 | `--outstat` | one row per surviving reference — breadth, coverage, ANI, etc. |
-| `--names` / `--nodes` | NCBI taxonomy files, used to attach a taxon name to each reference |
+| `--names` / `--nodes` / `--acc2tax` | NCBI taxonomy files and the accession-to-taxid map, required for taxonomy reporting |
 
 ### Step 3 — `taxstats`
 
+Create `day2_unicorn_taxstats.slurm`. This runs the same command at species,
+genus, and family level:
+
 ```bash
-/projects/course_3/apps/unicorn/unicorn taxstats \
-  -b ${sample}.alnfilt.bam \
-  -t 4 \
-  -o ${sample}.species.taxstats.bam \
-  --names /projects/course_3/data/day1/taxonomy/names.dmp \
-  --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz \
-  -k 17 \
-  --outstat ${sample}.species.taxstats \
-  --minreads 3 --rank species
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-taxstats
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=02:00:00
+#SBATCH --output=day2-taxstats-%j.out
+
+set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
+
+sample=PRI-TJPGK-CATN-26-28
+
+for rank in species genus family; do
+  /projects/course_3/apps/unicorn/unicorn taxstats \
+    -b ${sample}.alnfilt.bam \
+    -t 4 \
+    -o ${sample}.${rank}.taxstats.bam \
+    --names /projects/course_3/data/day1/taxonomy/names.dmp \
+    --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
+    --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz \
+    -k 17 \
+    --outstat ${sample}.${rank}.taxstats \
+    --minreads 3 --rank ${rank}
+done
+
+ls -la ${sample}.{species,genus,family}.taxstats.bam \
+  ${sample}.{species,genus,family}.taxstats
+head ${sample}.species.taxstats
+```
+
+Submit it after the `alnfilt` job has completed:
+
+```bash
+sbatch day2_unicorn_taxstats.slurm
 ```
 
 | Flag | Meaning |
@@ -383,27 +507,13 @@ output. Typos happen to everyone don't let it take your breadth away.)
 
 ### Plotting `refstats` and `taxstats`
 
-You already have `${sample}.refstats` from the exercise above. Add
-genus-level `taxstats` too — the plots below need genera to compare across:
+The Step 3 batch job already created species-, genus-, and family-level
+`taxstats`, so no additional Unicorn run is needed here. Check the files from
+the interactive shell:
 
 ```bash
-/projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
-  -o ${sample}.species.taxstats.bam \
-  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
-  --outstat ${sample}.species.taxstats --minreads 3 --rank species
-
-/projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
-  -o ${sample}.genus.taxstats.bam \
-  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
-  --outstat ${sample}.genus.taxstats --minreads 3 --rank genus
-
-  /projects/course_3/apps/unicorn/unicorn taxstats -b ${sample}.alnfilt.bam -t 4 \
-  -o ${sample}.family.taxstats.bam \
-  --names /projects/course_3/data/day1/taxonomy/names.dmp --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz -k 17 \
-  --outstat ${sample}.family.taxstats --minreads 3 --rank family
+ls -lh ${sample}.{species,genus,family}.taxstats
+head ${sample}.genus.taxstats
 ```
 
 Exercise 
@@ -434,13 +544,32 @@ ends of the fragment together.
 
 NOTE: metaDMG only accepts BAM files sorted by read ID.
 
+Create `day2_metadmg.slurm`:
+
 ```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-metadmg
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=24G
+#SBATCH --time=04:00:00
+#SBATCH --output=day2-metadmg-%j.out
+
+set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+module load samtools
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
+
+sample=PRI-TJPGK-CATN-26-28
+
 samtools sort -n -@ 4 -m 4G -o ${sample}.sort.alnfilt.bam ${sample}.alnfilt.bam
 
 /projects/course_3/apps/metaDMG-cpp/metaDMG-cpp lca \
   --names /projects/course_3/data/day1/taxonomy/names.dmp \
   --nodes /projects/course_3/data/day1/taxonomy/nodes.dmp \
-  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map.gz \
+  --acc2tax /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz \
   --sim_score_low 0.93 --sim_score_high 1.0 \
   --how_many 15 --weight_type 1 --lca_rank family \
   --fix_ncbi 0 --threads 4 \
@@ -460,6 +589,12 @@ samtools sort -n -@ 4 -m 4G -o ${sample}.sort.alnfilt.bam ${sample}.alnfilt.bam
   --lcastat ${sample}.sort.alnfilt.stat.gz \
   --dfit ${sample}.sort.alnfilt.dfit.gz \
   --out_prefix ${sample}.sort.alnfilt.agg
+```
+
+Submit it after the `alnfilt` job has completed:
+
+```bash
+sbatch day2_metadmg.slurm
 ```
 
 | Flag | Meaning |
@@ -515,7 +650,27 @@ columns exist again, prefixed `bw` instead of `fw`, for the 3′ end**.
 `aggregate` gives you one row
 *per taxon*. Pick a few differet genera
 
+Because this scans the complete BAM, run it as a batch job. Create
+`day2_fragment_lengths.slurm` and replace the example genus names with the
+genera you want to inspect:
+
 ```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-fraglen
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=8G
+#SBATCH --time=01:00:00
+#SBATCH --output=day2-fraglen-%j.out
+
+set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+module load samtools
+
+sample=PRI-TJPGK-CATN-26-28
+
 for GENUS in Vulpes SomeOtherGenus; do   # your good and bad examples
   zcat ${sample}.sort.alnfilt.lca.gz | grep "$GENUS" | cut -f1 -d: > ${GENUS}.read_ids.txt
 
@@ -523,6 +678,12 @@ for GENUS in Vulpes SomeOtherGenus; do   # your good and bad examples
     | awk 'NR==FNR{ids[$1]; next} $1 in ids {print length($10)}' ${GENUS}.read_ids.txt - \
     > ${GENUS}.fraglen.txt
 done
+```
+
+Submit it with:
+
+```bash
+sbatch day2_fragment_lengths.slurm
 ```
 
 ### Exercise
@@ -559,11 +720,13 @@ version discovers every sample that has output, adds a `sample_id` column
 (the sample's file name with its extension stripped off) before anything
 gets combined, and joins in sample-level metadata afterwards:
 
+Run these short setup commands inside the interactive Slurm shell:
+
 ```bash
 module load gcc/13.2.0
 module load openjdk/20.0.0
 module load R
-cd /projects/course_3/scratch/$USER/day1
+cd /projects/course_3/scratch/$USER/day2
 R
 ```
 Then in R
@@ -668,7 +831,8 @@ write_tsv(merged, "merged_unicorn_metadmg_all_samples.tsv")
 
 ### Exercise
 
-Run unicorn and metaDMG steps for each of the samples (in a loop or parallel), and run the merging script once done. 
+Submit the Unicorn and metaDMG batch jobs for each sample, and run the merging
+script once all jobs have finished.
 
 ---
 
@@ -700,19 +864,32 @@ It: # Comment this is to be updated.
 ## Part G — Putting it all together: one script
 
 ```bash
-#!/bin/bash
-# day2-pipeline.sh
+#!/usr/bin/env bash
+#SBATCH --job-name=day2-pipeline
+#SBATCH --reservation=3610-26-00-00
+#SBATCH --account=teaching
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=24G
+#SBATCH --time=08:00:00
+#SBATCH --output=day2-pipeline-%j.out
+
+# day2-pipeline.slurm
 # Preprocessing (Day 1) -> Competitive mapping (Day 1)
 # -> Unicorn (Day 2) -> metaDMG damage (Day 2)
-# Usage: ./day2-pipeline.sh PRI-TJPGK-CATN-26-28.fq.gz
+# Usage: sbatch day2-pipeline.slurm PRI-TJPGK-CATN-26-28.fq.gz
 
 set -euo pipefail
+
+cd /projects/course_3/scratch/$USER/day2
+module load fastp vsearch sga bowtie2 samtools
+export LD_LIBRARY_PATH=/opt/shared_software/shared_envmodules/conda/gcc-14.2.0/lib:${LD_LIBRARY_PATH:-}
 
 SAMPLE="${1:?Usage: $0 <reads.fq.gz>}"
 BASE="${SAMPLE%.fq.gz}"
 DB="/projects/course_3/data/day1/db/aegenomics.db3"
 THREADS=4
-TAXDUMP="taxdump"
+TAXDUMP="/projects/course_3/data/day1/taxonomy"
+ACC2TAX="${TAXDUMP}/acc2taxid.map2.gz"
 
 log() { printf "[%s] %s\n" "$(date +%H:%M:%S)" "$1"; }
 
@@ -737,22 +914,27 @@ bowtie2 --threads "$THREADS" -k 100 -x "$DB" \
   2> "${BASE}.bowtie2.log" | samtools view -bS - > "${BASE}.bam"
 
 # --- Unicorn workflow (Day 2) ---
+log "name-sorting BAM for Unicorn"
+samtools sort -n -@ "$THREADS" -m 4G \
+  -o "${BASE}.qsorted.bam" "${BASE}.bam"
+
 log "/projects/course_3/apps/unicorn/unicorn alnfilt"
-/projects/course_3/apps/unicorn/unicorn alnfilt -b "${BASE}.bam" -t "$THREADS" --mode ALLTOP \
-  --outbam "${BASE}.alnfilt.bam" --outstat "${BASE}.alnfilt.refstats" \
+/projects/course_3/apps/unicorn/unicorn alnfilt -b "${BASE}.qsorted.bam" --mode ALLTOP \
+  --outbam "${BASE}.alnfilt.bam" \
   --minani 93.00 --maxani 100.00
 
 log "/projects/course_3/apps/unicorn/unicorn refstats"
 /projects/course_3/apps/unicorn/unicorn refstats -b "${BASE}.alnfilt.bam" -t "$THREADS" --minreads 3 \
   --outbam "${BASE}.alnfilt.unicorn.bam" --outstat "${BASE}.refstats" \
-  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp"
+  --names "${TAXDUMP}/names.dmp" --nodes "${TAXDUMP}/nodes.dmp" \
+  --acc2tax "$ACC2TAX"
 
 log "/projects/course_3/apps/unicorn/unicorn taxstats (species/genus/family)"
 for rank in species genus family; do
   /projects/course_3/apps/unicorn/unicorn taxstats -b "${BASE}.alnfilt.bam" -t "$THREADS" \
     -o "${BASE}.${rank}.taxstats.bam" \
-    --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
-    --acc2tax "/projects/course_3/data/day1/taxonomy/acc2taxid.map.gz" -k 17 \
+    --names "${TAXDUMP}/names.dmp" --nodes "${TAXDUMP}/nodes.dmp" \
+    --acc2tax "$ACC2TAX" -k 17 \
     --outstat "${BASE}.${rank}.taxstats" --minreads 3 --rank "$rank"
 done
 
@@ -763,8 +945,8 @@ samtools sort -n -@ "$THREADS" -m 4G \
 
 log "metaDMG lca"
 /projects/course_3/apps/metaDMG-cpp/metaDMG-cpp lca \
-  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
-  --acc2tax "/projects/course_3/data/day1/taxonomy/acc2taxid.map.gz" \
+  --names "${TAXDUMP}/names.dmp" --nodes "${TAXDUMP}/nodes.dmp" \
+  --acc2tax "$ACC2TAX" \
   --sim_score_low 0.93 --sim_score_high 1.0 \
   --how_many 15 --weight_type 1 --lca_rank family --fix_ncbi 0 --threads "$THREADS" \
   --bam "${BASE}.sort.alnfilt.bam" \
@@ -773,7 +955,7 @@ log "metaDMG lca"
 log "metaDMG dfit"
 /projects/course_3/apps/metaDMG-cpp/metaDMG-cpp dfit \
   "${BASE}.sort.alnfilt.bdamage.gz" --threads "$THREADS" \
-  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+  --names "${TAXDUMP}/names.dmp" --nodes "${TAXDUMP}/nodes.dmp" \
   --showfits 2 --nopt 10 \
   --nbootstrap 20 --seed 1234 --lib ss \
   --out_prefix "${BASE}.sort.alnfilt"
@@ -781,7 +963,7 @@ log "metaDMG dfit"
 log "metaDMG aggregate"
 /projects/course_3/apps/metaDMG-cpp/metaDMG-cpp aggregate \
   "${BASE}.sort.alnfilt.bdamage.gz" \
-  --names "/projects/course_3/data/day1/taxonomy/names.dmp" --nodes "/projects/course_3/data/day1/taxonomy/nodes.dmp" \
+  --names "${TAXDUMP}/names.dmp" --nodes "${TAXDUMP}/nodes.dmp" \
   --lcastat "${BASE}.sort.alnfilt.stat.gz" \
   --dfit "${BASE}.sort.alnfilt.dfit.gz" \
   --out_prefix "${BASE}.sort.alnfilt.agg"

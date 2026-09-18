@@ -430,6 +430,12 @@ for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{prin
 done
 ```
 
+Lets take a look at the columns.
+
+```bash
+column -t qc_summary.tsv
+```
+
 ### Bonus Exercise 
 Download the `qc_summary.tsv` file. Can you generate some summary plots to visualise the numbers of reads in the raw FASTQ file, how many reads were filtered in each preprocessing step, and finally how many reads mapped to the reference database. 
 

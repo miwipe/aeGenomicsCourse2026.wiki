@@ -51,7 +51,8 @@ The goal of this part of the tutorial is to place a consensus mitogenome of the 
 ## Activate the conda environment and make a new working directory for the tutorial
 ```
 module load seqtk mafft bowtie2 samtools bwa raxml-ng angsd mapdamage2
-cd /projects/course_3/scratch/$USER/day2
+mkdir /projects/course_3/scratch/$USER/day3
+cd /projects/course_3/scratch/$USER/day3
 mkdir phylogenetic_placement
 cd phylogenetic_placement
 ```

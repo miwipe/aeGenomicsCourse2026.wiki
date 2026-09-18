@@ -115,10 +115,10 @@ hostname : the command to run (here it prints the machine name)
 
 Interactive Session Example (open a shell on a compute node):
 ```
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=2 --mem=1G --time=00:05:00 --pty bash
+srun --account=teaching --reservation=3610-26-00-00 --cpus-per-task=2 --mem=1G --time=00:05:00 --pty bash
 ```
--A teaching : tells the system "charge this job to the teaching account."
---reservation=aeGenomics2025 : ensures the job runs inside the reserved resources for the course.
+--account=teaching : tells the system "charge this job to the teaching account."
+--reservation=3610-26-00-00 : ensures the job runs inside the reserved resources for the course.
 --pty bash : start an interactive bash shell on a compute node
 
 `Press Ctrl+D to end the interactivate bash shell`
@@ -140,8 +140,8 @@ Example job script (job.sh), copy the text and paste it into nano (in the termin
 
 ```
 #!/bin/bash
-#SBATCH -A teaching
-#SBATCH --reservation=aeGenomics2025
+#SBATCH --account=teaching
+#SBATCH --reservation=3610-26-00-00 
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=10G
 #SBATCH --time=00:01:00

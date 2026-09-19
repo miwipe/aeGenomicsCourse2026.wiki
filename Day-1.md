@@ -277,7 +277,7 @@ bowtie2 \
   -U ${sample}.ppm.vs.d4.fq.gz \
   --no-unal \
   2> ${sample}.bowtie2.log \
-  | samtools view -bS - > ${sample}_k${k}.bam
+  | samtools view -bS - > ${sample}.bam
 ```
 
 > **On `-k`:** `-k 100` is enough for a small demonstration database like
@@ -303,7 +303,6 @@ bowtie2 \
 2. Find a read that aligned more than once and look at its alignment rows:
 
    ```bash
-   ln -s ${sample}_k${k}.bam ${sample}.bam
    samtools sort -o ${sample}.sorted.bam ${sample}.bam
    samtools index ${sample}.sorted.bam
    samtools view ${sample}.sorted.bam | awk '{print $1}' | sort | uniq -c | sort -rn | head

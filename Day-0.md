@@ -84,8 +84,8 @@ You should not and cannot modify files in data/, but you can copy/link them to y
 | pwd          |  shows your current directory (folder path)      |
 | ls           |  lists files and folders in the current directory|
 | cd folder/   |  change into a folder                            |
-| cd ..        |  tree-like overview of files and folders         |
-| tree         |  go one level up                                 |
+| cd ..        |  go one level up                                 |
+| tree         |  tree-like overview of files and folders         |
 | mkdir        |  make a directory                                |
 | ln -s        |  create a symbolic link to a file                |
 

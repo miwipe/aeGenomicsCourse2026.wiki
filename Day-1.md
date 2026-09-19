@@ -421,8 +421,8 @@ for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{prin
 
   input=$(awk -F'\t' '$1=="raw"{print $2}' ${sample}.seqkit_stats.tsv)
   prepro=$(awk -F'\t' '$1=="final"{print $2}' ${sample}.seqkit_stats.tsv)
-  total_aln=$(samtools view -c ${sample}_k100.bam)
-  uniq_mapped=$(samtools view ${sample}_k100.bam | cut -f1 | sort -u | wc -l)
+  total_aln=$(samtools view -c ${sample}.bam)
+  uniq_mapped=$(samtools view ${sample}.bam | cut -f1 | sort -u | wc -l)
 
   echo -e "${sample}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
 

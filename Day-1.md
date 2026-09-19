@@ -361,8 +361,8 @@ column -t /projects/course_3/data/day1/metadata.tsv
 To run all the other samples, we need to write a `for` loop to submit 6 jobs to the slurm scheduler. 
 
 ```bash
-for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}' | grep -v PRI-TJPGK-CATN-26-28); do
-  sbatch -J process_${sample} -o process_${sample}.out -D /projects/course_3/scratch/$USER/day1 /projects/course_3/data/day1/scripts/preprocessing_mapping.sh $sample
+for SAMPLE in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}' | grep -v PRI-TJPGK-CATN-26-28); do
+  sbatch -J process_${SAMPLE} -o process_${SAMPLE}.out -D /projects/course_3/scratch/$USER/day1 /projects/course_3/data/day1/scripts/preprocessing_mapping.sh $SAMPLE
 done
 ```
 
@@ -417,14 +417,14 @@ Once all samples have finished pre-processing and alignment. We can collect some
 ```bash
 echo -e "sample\tinput_reads\tpreprocessed_reads\ttotal_alignments\tunique_mapped_reads" > qc_summary.tsv
 
-for sample in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}'); do
+for SAMPLE in $(tail -n+2 /projects/course_3/data/day1/metadata.tsv | awk '{print $1;}'); do
 
-  input=$(awk -F'\t' '$1=="raw"{print $2}' ${sample}.seqkit_stats.tsv)
-  prepro=$(awk -F'\t' '$1=="final"{print $2}' ${sample}.seqkit_stats.tsv)
-  total_aln=$(samtools view -c ${sample}.bam)
-  uniq_mapped=$(samtools view ${sample}.bam | cut -f1 | sort -u | wc -l)
+  input=$(awk -F'\t' '$1=="raw"{print $2}' ${SAMPLE}.seqkit_stats.tsv)
+  prepro=$(awk -F'\t' '$1=="final"{print $2}' ${SAMPLE}.seqkit_stats.tsv)
+  total_aln=$(samtools view -c ${SAMPLE}.bam)
+  uniq_mapped=$(samtools view ${SAMPLE}.bam | cut -f1 | sort -u | wc -l)
 
-  echo -e "${sample}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
+  echo -e "${SAMPLE}\t${input}\t${prepro}\t${total_aln}\t${uniq_mapped}" >> qc_summary.tsv
 
 done
 ```

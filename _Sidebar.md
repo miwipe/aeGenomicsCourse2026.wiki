@@ -20,7 +20,6 @@
 )
   - [Part F - Exploring Filtering thresholds](Day-2#part-f--exploring-filter-thresholds-interactively
 )
-  - [Part G - The Holi Script](Day-2#part-g--putting-it-all-together-one-script)
   - [Quicksand/kallisto](Day-3#quicksand-and-kallisto-analysis)
   - [Phylogenetic placement](Day-3#phylogenetic-placement-tutorial)
 - [Day 3](Day-3)

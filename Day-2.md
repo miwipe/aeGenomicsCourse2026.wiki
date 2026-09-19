@@ -899,7 +899,7 @@ output are merged into one table, you can explore thresholds directly in R
 instead: change a number, rerun, and immediately see which taxa flip from
 kept to removed — and why.
 
-Download [`dashboard.R`](dashboard.R) and open it in RStudio.
+Download [`dashboard.R`](https://github.com/miwipe/aeGenomicsCourse2026/blob/main/scripts/dashboard/dashboard.R) and open it in RStudio. Make sure the `dashboard.R` script and `merged_unicorn_metadmg_all_samples.tsv` are in the same folder. 
 
 It:
 - Loads a TSV file (we have previously generated this `merged_unicorn_metadmg_all_samples.tsv`)

@@ -18,8 +18,7 @@ Simply click on the respective day to access its content:
 - [Day 2](Day-2)
   - [Part A - Mapping Output (BAM)](Day-2#part-a--mapping-output-bam)
   - [Part B - The Unicorn workflow](Day-2#part-b--the-unicorn-workflow)
-  - [Part C - Unicorn Statistics](Day2#part-c--reading-unicorns-statistics
-)
+  - [Part C - Unicorn Statistics](Day-2#part-c--reading-unicorns-statistics)
   - [Part D - Is it actually ancient? (metaDMG)](Day-2#part-d--is-it-actually-ancient-metadmg)
   - [Part E - Merging output tables](Day-2#part-e--merging-output-tables
 )

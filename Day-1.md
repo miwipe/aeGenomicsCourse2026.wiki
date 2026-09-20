@@ -6,14 +6,14 @@ convention used in the metagenomic pipeline, `holi.sh`. Today, you will learn st
 
 ## Setup
 
-All server-side commands in this exercise must be run through a worker node in the HPC rather than directly on the login node. After logging in to the server, connect to a worker node through an interactive session. Please only start one interactive session per group.
+All server-side commands in this exercise must be run through a worker node in the HPC rather than directly on the login node. After logging in to the server, connect to a worker node through an interactive session. 
 
 ```bash
 srun \
   --reservation=3610-26-00-00 \
   --account=teaching \
   --mem=32G \
-  --cpus-per-task=5 \
+  --cpus-per-task=4 \
   --time=04:00:00 \
   --pty bash -l
 ```

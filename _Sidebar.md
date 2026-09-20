@@ -15,11 +15,8 @@
   - [Part B - The Unicorn workflow](Day-2#part-b--the-unicorn-workflow)
   - [Part C - Unicorn Statistics](Day-2#part-c--reading-unicorns-statistics)
   - [Part D - Is it actually ancient? (metaDMG)](Day-2#part-d--is-it-actually-ancient-metadmg)
-  - [Part E - Merging output tables](Day-2#part-e--merging-output-tables
-)
-  - [Part F - Exploring Filtering thresholds](Day-2#part-f--exploring-filter-thresholds-interactively
-)
-
+  - [Part E - Merging output tables](Day-2#part-e--merging-output-tables)
+  - [Part F - Exploring Filtering thresholds](Day-2#part-f--exploring-filter-thresholds-interactively)
   - [Phylogenetic placement](Day-3#phylogenetic-placement-tutorial)
 - [Day 3](Day-3)
   - [DNA authentication](Day-3#ancient-dna-authentication-in-time-series-data)

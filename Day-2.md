@@ -936,7 +936,7 @@ cd phylogenetic_placement
 ## Extraction of the elephantid-assigned reads for the lca bam file
 Extract a list of elephantid read IDs from the lca file in the 'mapping' working directory. Update the name of the '.filtered.metaDMG.bam.lca.gz' file as appropriate.
 ```
-zgrep 'Elephantidae' ../PRI-TJPGK-CATN-26-28.lca.gz | cut -f1 > PRI-TJPGK-CATN-26-28.elephantidae.readID.txt
+zgrep 'Elephantidae' ../PRI-TJPGK-CATN-26-28.sort.alnfilt.lca.gz | cut -f1 > PRI-TJPGK-CATN-26-28.elephantidae.readID.txt
 ```
 
 Check how many read IDs were extracted

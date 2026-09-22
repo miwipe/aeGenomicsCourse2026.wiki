@@ -19,7 +19,6 @@
   - [Part F - Exploring Filtering thresholds](Day-2#part-f--exploring-filter-thresholds-interactively)
   - [Phylogenetic placement](Day-3#phylogenetic-placement-tutorial)
 - [Day 3](Day-3)
-  - [DNA authentication](Day-3#ancient-dna-authentication-in-time-series-data)
   - [Quicksand/kallisto](Day-3#quicksand-and-kallisto-analysis)
 - [Day 4](Day-4)
   - [Session 1](Day-4#session-1-setting-the-stage)

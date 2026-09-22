@@ -1,3 +1,4 @@
+```R
 suppressPackageStartupMessages({
   library(readr)    # read_tsv()
   library(dplyr)    # filter(), mutate(), arrange()
@@ -181,3 +182,4 @@ ggsave("A_ref_tad80_scatter.png", p_ref_tad80, width = 7, height = 5, dpi = 300)
 message("Part A done -- 9 plots written (A_*.png). Go pick a good and a ",
         "bad genus name (from taxstats_genus$name) and a good and a bad ",
         "reference Id (from refstats$Id), then fill them in below.")
+```

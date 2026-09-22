@@ -568,6 +568,7 @@ Unicorn tells you *what* mapped and *how confidently*. It doesn't tell you
 whether those reads are genuinely ancient DNA rather than modern
 contamination that happened to map. That's what **metaDMG** is for.
 
+
 ### The biology
 
 After an organism dies, cytosine bases in single-stranded overhangs at the
@@ -643,11 +644,15 @@ sbatch day2_metadmg.slurm PRI-TJPGK-CATN-26-28
 | `--weight_type 1` | how a multi-mapping read's LCA assignment is weighted: `0` gives every alignment full weight (a read mapping to 3 places gets counted 3 times); `1` splits the read's weight fractionally across its alignments so it always sums to 1 read total. `1` is the recommended default |
 | `--lca_rank family` | rank to which the statistics are summarised |
 | `--fix_ncbi 0` | whether to auto-correct known NCBI taxonomy naming quirks |
-| `--showfits 2` | fit the damage-decay model at both ends of the read |
-| `--lib ss` | library type: single-stranded (`ss`) — this course's libraries are ssDNA, so damage is expected to concentrate at the 5′ end only (no complementary 3′ G→A signal the way double-stranded `ds` libraries show) |
+| `--showfits 2` | Output detail. Changes what columns are reported : 0=summary, 1=dx, 2=full (default: 0) |
+| `--lib ss` | library type: single-stranded (`ss`) — this course's libraries are ssDNA |
+
 
 
 ### Exploring the LCA output by hand
+
+See documentation for output files to see what they contain:
+https://github.com/metaDMG-dev/metaDMG-cpp/blob/master/doc/formats.pdf
 
 The `lca` step above also writes `${sample}.sort.alnfilt.lca.gz` — one line
 per read, giving its full taxonomic classification path. 

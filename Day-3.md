@@ -1,6 +1,12 @@
 ---
 
-# quicksand and kallisto analysis
+# Taxonomic classification of mtDNA with quicksand and kallisto
+
+As has been discussed throughout this course, DNA from a given species will often also map to the genomes of other closely related species. There are many tools that have been designed to taxonomically assign this sequenced DNA. For capture of ancient mitochondrial DNA, we often use two tools:
+
+1. *quicksand* takes sequencing data and compares it to the refseq collection of mitochondrial genomes. It uses kraken (kmer-based analysis) to classify reads to the *Family* level, and then maps the reads to all references within that family using bwa. From the set of mapped reads we can select the single reference with the most reads (which is not necessarily the correct reference!), and compute damage statistics, as well as other QC statistics.
+
+2. *kallisto* : For many families, there is only one plausible species (i.e. in Holocene samples, Hominidae is always Homo sapiens). For other families, like Bovidae, there are many plausible species (goat, sheep, cow, etc). We use kallisto to estimate the relative abundance of different species. We find that this works well for Bovidae and some other families, but that there is always some amount of noise - that is, an incorrect taxa may have 3% or so of the DNA assigned to it. Therefore, these estimates should be carefully examined.
 
 Unfortunately we couldn't get quicksand to run on the virtual machines, so I ran quicksand on the test samples and then copied the output to `/projects/course_3/data/day3/results/quicksand/`.
 

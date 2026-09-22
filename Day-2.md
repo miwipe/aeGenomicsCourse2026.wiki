@@ -1055,15 +1055,16 @@ Here we use a higher map quality cut-off (mq30) and align to a second reference 
 
 ## First, run these commands (can be done in one)
 ```
-wget "http://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nucleotide&id=NC_000934.1&rettype=fasta" -O reference_mitogenomes/Loxodonta_africana_mtDNA.fasta
-head reference_mitogenomes/Loxodonta_africana_mtDNA.fasta
+cd /projects/course_3/scratch/$USER/day3
+wget "http://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nucleotide&id=NC_000934.1&rettype=fasta" -O ./reference_mitogenomes/Loxodonta_africana_mtDNA.fasta
+head ./reference_mitogenomes/Loxodonta_africana_mtDNA.fasta
 cd reference_mitogenomes
 bowtie2-build Loxodonta_africana_mtDNA.fasta Loxodonta_africana_mtDNA.fasta
-cd phylogenetic_placement
-ls reference_mitogenomes
-bowtie2 --threads 5 -x reference_mitogenomes/Mammuthus_primigenius_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 30 -bS - > PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.mq30.bam
-bowtie2 --threads 5 -x reference_mitogenomes/Loxodonta_africana_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 20 -bS - > PRI-TJPGK-CATN-26-28.Loxodonta_africana.bam
-bowtie2 --threads 5 -x reference_mitogenomes/Loxodonta_africana_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 30 -bS - > PRI-TJPGK-CATN-26-28.Loxodonta_africana.mq30.bam
+cd ../phylogenetic_placement
+ls ../reference_mitogenomes
+bowtie2 --threads 5 -x ../reference_mitogenomes/Mammuthus_primigenius_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 30 -bS - > PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.mq30.bam
+bowtie2 --threads 5 -x ../reference_mitogenomes/Loxodonta_africana_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 20 -bS - > PRI-TJPGK-CATN-26-28.Loxodonta_africana.bam
+bowtie2 --threads 5 -x ../reference_mitogenomes/Loxodonta_africana_mtDNA.fasta -U PRI-TJPGK-CATN-26-28.elephantidae.fq.gz --no-unal | samtools view -q 30 -bS - > PRI-TJPGK-CATN-26-28.Loxodonta_africana.mq30.bam
 samtools flagstat PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.mq30.bam | head -1
 samtools flagstat PRI-TJPGK-CATN-26-28.Loxodonta_africana.bam | head -1
 samtools flagstat PRI-TJPGK-CATN-26-28.Loxodonta_africana.mq30.bam | head -1

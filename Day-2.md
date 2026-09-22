@@ -1008,6 +1008,7 @@ samtools depth -a PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.sort.bam | awk '{su
 Calling the consensus using angsd.
 ```
 angsd -dofasta 2 -docounts 1 -minmapq 20 -minq 25 -i PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.sort.bam -out PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.sort
+gzip -d PRI-TJPGK-CATN-26-28.Mammuthus_primigenius.sort.fa.gz
 ```
 
 Now edit the fasta header and rename it sample26_mamPri_mq20. We will use the nano text editor. Install and hit 'y' when prompted.

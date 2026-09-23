@@ -148,7 +148,7 @@ source("R/01_plasmodium_evenness.R")
 
 The script writes a comparison table to `results/plasmodium_genome_metrics.tsv` and saves plots of the aggregate metrics and NEO907's per-contig read distribution. 
 
-First, compare `nReads`, `ani`, `coveragePRatioCorr`, and `covPosRelEntropy1000`. The two evenness metrics capture different aspects of how broadly and evenly reads cover the reference. Which of the samples looks authentic in terms of genome-wide coverage patterns?
+First, compare `nReads`, `ani`, `coveragePRatioCorr`, and `covPosRelEntropy1000`. The two evenness metrics capture different aspects of how broadly and evenly reads cover the reference. 
 
 Then inspect the per-contig table and plot for NEO907. Each row is a contig with mapped reads; the contig length and read count help show whether recruitment is spread across long portions of the reference or concentrated on a few short sequences.
 
@@ -168,6 +168,7 @@ The results are saved as:
 
 **Discuss:**
 
+- Which of the samples look like authentic malaria infections in terms of genome-wide coverage patterns?
 - How much of NEO907's read count comes from its highest-read contigs?
 - Are those contigs long enough to support genome-wide authentication on their own?
 - How can high local coverage coexist with poor aggregate breadth or entropy?

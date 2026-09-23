@@ -58,9 +58,9 @@ echo $ancient_fams
 
 ```
 mkdir -p /projects/course_3/scratch/$USER/day3/kal
-cd /projects/course_3/scratch/#USER/day3/kal
+cd /projects/course_3/scratch/$USER/day3/kal
 ```
-
+You can also replace $USER with your group folder
 
 ## get the quicksand extracted reads for each ancient family
 
@@ -133,12 +133,10 @@ Now that we have produced/found out likely ancient dataset for taxa showing dama
 
 ## OBS needs reporting of the finding above and extraction of the reads for depth of coverage and phylo placement.
 
-
+Nuclear and mito genomes can be downloaded from any source here we use [NCBI](https://www.ncbi.nlm.nih.gov/nuccore/MF770243.1?report=fasta). You can use curl for that:
 ```
-conda activate env1
+curl -s "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=MF770243.1&rettype=fasta&retmode=text" > MF770243.1.fa
 ```
-
-Nuclear and mito genomes can be downloaded from any source here we use [NCBI](https://www.ncbi.nlm.nih.gov/nuccore/MF770243.1?report=fasta). 
 
 Now lets check the accession number/ID in the header of the fasta
 ```
@@ -147,7 +145,7 @@ head -1 MF770243.1.fa
 
 And then check that the accession to taxid matches in the ncbi taxonomy 
 ```
-zgrep MF770243 ../../../data/shared/taxonomy/acc2taxid.map.gz
+zgrep MF770243 /projects/course_3/data/day1/taxonomy/acc2taxid.map2.gz
 ```
 Now the third column is the taxid, let's double check on ncbi what species this taxid belongs to [NCBI taxonomy id](https://www.ncbi.nlm.nih.gov/Taxonomy/TaxIdentifier/tax_identifier.cgi). Is this correct? If so, then let's map the reads up against it, but first we build a new small database to map against it. 
 

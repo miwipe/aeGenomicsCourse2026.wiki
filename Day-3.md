@@ -13,8 +13,8 @@ Unfortunately we couldn't get quicksand to run on the virtual machines, so I ran
 ## activate environments, etc
 
 ```
-module load kallisto
-kallisto --version
+module load kallisto/0.51.1
+kallisto version
 
 qsdir=/projects/course_3/data/day3/results/quicksand
 refdir=/projects/course_3/data/day3/db/refseq_mtdna_genomes_byfam

@@ -217,7 +217,10 @@ The summary table alone cannot tell whether the same reads recruited to both ref
 
 or other approaches
 
-**Discuss:** What result would support cross-mapping from one organism? What result would support co-infection? Which summary metrics are useful for prioritising the follow-up, and which do not resolve species identity?
+**Discuss:** 
+- What result would support cross-mapping from one organism? 
+- What result would support co-infection? 
+- Which summary metrics are useful for prioritising the follow-up, and which do not resolve species identity?
 
 
 ## Source material

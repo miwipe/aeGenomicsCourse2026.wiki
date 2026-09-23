@@ -54,7 +54,7 @@ The data to be used for this practical can be found on the servers under
 /projects/course_3/data/day5/ancient-pathogen-practical
 ```
 
-Download or clone this practical folder to your own laptop, and open the folder in RStudio or another R environment. The analysis scripts expect you to run them from the folder containing `README.md`.
+Download this practical folder to your own laptop, and open the folder in RStudio or another R environment. The analysis scripts expect you to run them from the folder containing `README.md`.
 
 The folder contains:
 

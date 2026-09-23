@@ -140,6 +140,15 @@ The setup script saves these two tables as `results/genome_prefilter.tsv` and `r
 
 Now we will investigate metrics for species in the genus *Plasmodium* for four samples: NEO907, DA204, Yana, and NEO111. These samples provide contrasting coverage patterns, including cases close to the entropy threshold.
 
+The sample information below comes from Supplementary Table 1. Ages are approximate calibrated years before present (cal BP). The archaeological group column follows the study's sample metadata labels.
+
+| Sample | Site and location | Age (cal BP) | Archaeological group in study metadata |
+|---|---|---:|---|
+| NEO907 | Vengerovo-2, Russia (North Asia) | 5,582–5,715 | Siberia Neolithic |
+| DA204 | Butakty 1, grave 34, Kazakhstan (Central Asia) | 1,025–1,053 | Kazakhstan Medieval Karakhanid |
+| Yana | Yana RHS, Russia (North Asia) | 30,950–32,950 | Siberia Upper Palaeolithic Yana |
+| NEO111 | Aknashen, Armenia (Western Asia) | 0–463 | Armenia Historical |
+
 Run the analysis script:
 
 ```r
@@ -176,7 +185,14 @@ The results are saved as:
 
 ## Step 3: Case 2 — *Yersinia* reference similarity
 
-In RISE00 and NEO259, compare read recruitment to *Y. pestis* and *Y. pseudotuberculosis*. These closely related references can produce similar summary statistics. Your task is to decide what those statistics suggest and whether they distinguish co-infection from cross-mapping.
+In this case, we will compare read recruitment to *Y. pestis* and *Y. pseudotuberculosis* in two ancient samples, RISE00 and NEO259. These closely related references can produce similar summary statistics. Your task is to decide what those statistics suggest and whether they distinguish co-infection from cross-mapping.
+
+The sample information below comes from Supplementary Table 1. Ages are approximate calibrated years before present (cal BP). The archaeological group column follows the study's sample metadata labels.
+
+| Sample | Site and location | Age (cal BP) | Archaeological group in study metadata |
+|---|---|---:|---|
+| RISE00 | Sope, Estonia (Northern Europe) | 4,300–4,525 | Estonia Neolithic CWC |
+| NEO259 | Frälsegården, Sweden (Northern Europe) | 4,874–5,045 | Sweden Neolithic Megalithic |
 
 Run the second analysis script:
 

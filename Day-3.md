@@ -57,8 +57,8 @@ echo $ancient_fams
 ## Do kallisto analysis on only the ancient families
 
 ```
-mkdir -p /projects/course_3/scratch/groupX/day2/kal
-cd /projects/course_3/scratch/groupX/day2/kal
+mkdir -p /projects/course_3/scratch/$USER/day3/kal
+cd /projects/course_3/scratch/#USER/day3/kal
 ```
 
 

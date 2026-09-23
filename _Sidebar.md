@@ -21,7 +21,7 @@
 - [Day 3](Day-3)
   - [Quicksand/kallisto](Day-3#quicksand-and-kallisto-analysis)
 - [Day 4](Day-4)
-  - [Part A - Setting the stage](Day-4#step-1-setting-the-stage)
+  - [Part A - Setting the stage](Day-4#step-0-setting-the-stage)
   - [Part B - Dereplication and mapping](Day-4#session-2--extension-dereplication-and-mapping)
   - [Part C - Filtering references](Day-4#session-3--filtering)
   - [Parc C - Damage](Day-4#session-4--damage)

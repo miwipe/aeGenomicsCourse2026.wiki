@@ -46,7 +46,7 @@ The table in this practical exposes the metrics used along that path, including 
 | 30–40 min | Case 2: *Yersinia pestis* and *Y. pseudotuberculosis* reference similarity |
 | 15–25 min | Discussion on interpretations and follow-up analysis proposals |
 
-## Step 0: Set up your working directory
+## Set up your working directory
 
 The data to be used for this practical can be found on the servers under 
 
@@ -83,7 +83,7 @@ Run the setup script first. It imports the table, separates the genome and conti
 source("R/00_setup_and_subset.R")
 ```
 
-## Step 1: Explore the table and apply the prerequisite filter
+## Explore the table and apply the prerequisite filter
 
 Start by checking the dimensions, columns, and taxonomic content of the genome-level table:
 
@@ -136,7 +136,7 @@ The setup script saves these two tables as `results/genome_prefilter.tsv` and `r
 
 **Discuss:** What useful evidence disappears if you keep only the strict-screen rows? Why might the per-contig table change how you interpret an aggregate score?
 
-## Step 2: Case 1 — Plasmodium coverage evenness
+## Case 1 — Plasmodium coverage evenness
 
 Now we will investigate metrics for species in the genus *Plasmodium* for four samples: NEO907, DA204, Yana, and NEO111. These samples provide contrasting coverage patterns, including cases close to the entropy threshold.
 
@@ -183,7 +183,7 @@ The results are saved as:
 - How can high local coverage coexist with poor aggregate breadth or entropy?
 - What additional evidence would help distinguish a genuine signal affected by assembly fragmentation from contamination or mapping artefact?
 
-## Step 3: Case 2 — *Yersinia* reference similarity
+## Case 2 — *Yersinia* reference similarity
 
 In this case, we will compare read recruitment to *Y. pestis* and *Y. pseudotuberculosis* in two ancient samples, RISE00 and NEO259. These closely related references can produce similar summary statistics. Your task is to decide what those statistics suggest and whether they distinguish co-infection from cross-mapping.
 

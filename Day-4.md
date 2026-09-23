@@ -1,76 +1,119 @@
-# Ancient Environmental Prokaryotic Genomics: Hands-on Session
+## Ancient Environmental Prokaryotic Genomics: Hands-on Session
 
 In this tutorial, we will replicate some of the current analytical workflows for ancient prokaryotic metagenomes. By the end of this tutorial, you should be able to:
 - Pre-process sequencing reads.
 - Map reads to a reference database.
 - Perform quality filtering on alignments.
 - Assess post-mortem DNA damage patterns.
-- Carry out functional profiling of an ancient metagenomic sample.
+- Carry out taxonomic and functional profiling of ancient metagenomic samples.
 
 
+The main data processing is organized into five Slurm jobs:
 
-The main data processing is organized in four bash scripts to be submited via `sbatch`:
-
-```bash
-ls -lrt /projects/course_3/data/day4/2025/scripts/
-total 192
--rw-r--r--. 1 ngm902 comp-prj-course_3 2749 Sep 20 14:27 01_dereplication.sh
--rw-r--r--. 1 ngm902 comp-prj-course_3 2018 Sep 20 14:58 02_mapping.sh
--rw-r--r--. 1 ngm902 comp-prj-course_3 2240 Sep 20 16:28 03_filterbam.sh
--rw-r--r--. 1 ngm902 comp-prj-course_3 2080 Sep 20 16:59 04_damage.sh
+```text
+01_dereplication.sh     quality control, extension, sequence dereplication, representative reads
+02_mapping.sh           Bowtie2 mapping, coordinate sorting, duplicate removal
+03_filterbam.sh         multimapping reassignment, filtering, taxonomic LCA
+04_damage.sh            damage estimation and aggregation
+05_combine_outputs.sh   combine sample-specific results into combined files
 ```
 
-Disclaimer: Although the dataset we will be working with is not very large, some steps are computationally intensive. Processing all samples in full would take longer than ideal in this context, so you may encounter a bit of “magic” along the way.
+The scripts are written to make each processing decision visible. Mapping many
+alternative alignments per read is computationally demanding, so the guided
+part of the class uses one sample. The same scripts can then be applied to all
+six samples.
 
+> **Important:** commands beginning with `sbatch` submit work to Slurm. Do not
+> run the four processing scripts directly on a login node.
 
-###  Step 0: Setting the Stage
+## Step 0: Setting the stage
 
-We will begin by preparing the folder structure for today’s session and linking the raw data that we will use as input. For convenience, we will re-use the raw sequencing reads from day1.
-
-Navigate to your group directory
+Navigate to your personal or group scratch directory. Replace `[group/kuid]`
+with your assigned directory name:
 
 ```bash
 cd /projects/course_3/scratch/[group/kuid]
-```
-
-Create a dedicated directory for Day 4
-
-
-```bash
 mkdir -p day4
 cd day4
 ```
 
-Instead of duplicating the raw data, we will create a symbolic link to the FASTQ files generated on Day 1. This ensures consistency and avoids unnecessary data duplication:
+Copy the editable student material, then link the shared original FASTQ files
+and KEGG table. The links avoid making extra copies of shared data:
 
 ```bash
-ln -s /projects/course_3/data/day1/fastq/ fastq
+cp -r /projects/course_3/data/day4/materials/. .
+ln -s /projects/course_3/data/course_raw_data fastq
+ln -s /projects/course_3/data/day4/functional/kegg_modules.tsv.gz .
+mkdir -p logs results
 ```
 
-And we'll create, again, a `sample.list` file with all sample names (I know you know how to do it!).
-
-
-Since the scripts may need some modifications, let's also copy them in our working directoy.
+Make sure that all bash scrips are ready to be executed:
 
 ```bash
-cp -r /projects/course_3/data/day4/2025/scripts .
+chmod +x scripts/*
 ```
 
-Now, your working directory (day4) should contain a symbolic link named fastq, which points to the folder containing the input sequencing reads, the sample names list, and the needed scripts for the data processing. 
+
+`sample.list` is copied with the materials. Confirm that it contains the six
+input samples:
+
+```bash
+cat sample.list
+```
+
+The six expected samples are:
+
+```text
+PRI-TJPGK-CATN-112-114
+PRI-TJPGK-CATN-160-162
+PRI-TJPGK-CATN-224-226
+PRI-TJPGK-CATN-26-28
+PRI-TJPGK-CATN-288-290
+PRI-TJPGK-CATN-96-98
+```
+
+Each Slurm script declares the shared data paths it needs near its beginning.
+At the end of this step, your directory should contain:
+
+```text
+day4/
+├── fastq -> /projects/course_3/data/course_raw_data
+├── logs/
+├── metadata.tsv
+├── kegg_modules.tsv.gz -> /projects/course_3/data/day4/functional/kegg_modules.tsv.gz
+├── Rscripts/
+├── results/
+├── sample.list
+└── scripts/
+```
 
 
 
 ## Step 1 | Extension and de-replication
 
-In order to save some time, let's first send the job and, while it runs, see what's going on step-by-step. 
+## Step 1 | Quality control, extension, and de-replication
 
-Before sending the job let's take a look at the first one (`01_dereplication.sh`), focusing first on the "User-defined variables".
+To preserve the class timing, first keep only the guided sample active in
+`sample.list`. Add `#` before the other sample names; the scripts ignore blank
+lines and lines beginning with `#`.
 
-- Where are we getting the data from?
-- Which samples are we going to be processing?
-- Where are we going to save te outputs?
+```text
+PRI-TJPGK-CATN-112-114
+# PRI-TJPGK-CATN-160-162
+# PRI-TJPGK-CATN-224-226
+# PRI-TJPGK-CATN-26-28
+# PRI-TJPGK-CATN-288-290
+# PRI-TJPGK-CATN-96-98
+```
 
-After adjusting whatever is necessary, well submit the job:
+Before submitting, open `scripts/01_dereplication.sh` and find:
+
+- the input FASTQ path;
+- the loop that reads `sample.list`;
+- the output directories; and
+- the CPU and memory requests in the `#SBATCH` header.
+
+Submit the job and then continue reading while it runs:
 
 ```bash
 sbatch scripts/01_dereplication.sh
@@ -79,59 +122,98 @@ sbatch scripts/01_dereplication.sh
 Ok, while it runs let's check what is going on.
 
 
-Our approach for analysing ancient microbial data is a bit different from what is the norm in the field. After QC'ing our sequences we follow the following steps:
+Our approach for analysing ancient microbial data is a bit different from what is the norm in the field. Read preparation follows this sequence:
 
-```
-qc -> extension -> dereplication -> dereplicated-extended-informed-filtering-of-trimmed-reads -> mapping
+
+```text
+Raw reads
+  → fastp quality, length, and low-complexity filtering
+  → conservative k-mer extension
+  → sequence dereplication of extended reads
+  → recovery of the corresponding trimmed reads
+  → mapping-ready representative reads
 ```
 
+
+### 1.1 Inspect the input
 
 We can check the initial number of reads and size distribution of the starting fastq files:
 
 
 ```bash
-# We'll start an interactive session
-srun -A teaching --reservation=aeGenomics2025 --cpus-per-task=1 --mem=10G --time=01:00:00 --pty bash
+srun -A teaching --reservation=3610-26-00-00 \
+  --cpus-per-task=1 --mem=10G --time=01:00:00 --pty bash
 
-# Load seqkit
 module load seqkit
+seqkit stats -T -a fastq/PRI-TJPGK-CATN-112-114.fastq.gz
 
-seqkit stats -j 5 -T fastq/PRI-TJPGK-CATN-112-114.fq.gz
-# file	format	type	num_seqs	sum_len	min_len	avg_len	max_len
-# fastq/PRI-TJPGK-CATN-112-114.fq.gz	FASTQ	DNA	4999602	252220897	30	50.4	81
-
+# file    format  type    num_seqs        sum_len min_len avg_len max_len Q1      Q2      Q3      sum_gap N50     N50_num Q20(%)  Q30(%)  AvgQual GC(%)   sum_n
+# fastq/PRI-TJPGK-CATN-112-114.fastq.gz   FASTQ   DNA     5000000 405000000       81      81.0    81      81.0    81.0    81.0    0       81      1       99.41   98.05   32.71  52.19    4469
 ```
 
-One of the first steps we do is to extend the reads by doing very gentle assemblies using a k-mer approach with [Tadpole](https://archive.jgi.doe.gov/data-and-tools/software-tools/bbtools/bb-tools-user-guide/tadpole-guide/).
+
+### 1.2 Quality-control raw reads
+
+fastp filters low-quality, low-complexity, and short reads before extension.
+It writes the filtered FASTQ file and an HTML/JSON report to `results/trim/`:
+
+```bash
+fastp \
+  --in1 "$input" --out1 "$trimmed" \
+  --trim_poly_g --trim_poly_x \
+  --qualified_quality_phred 30 --average_qual 25 --length_required 30 \
+  --low_complexity_filter --complexity_threshold 30
+```
+
+
+### 1.3 Extend short ancient reads
+
+The next we do is to extend the reads by doing very gentle assemblies using a k-mer approach with [Tadpole](https://archive.jgi.doe.gov/data-and-tools/software-tools/bbtools/bb-tools-user-guide/tadpole-guide/).
 
 ```bash
 
 tadpole.sh -Xmx10G \
-        k=17 \ # k-mer length
+        k=17 \
         qin=33 \
         in="${TRIM}" \
         out="${EXTENDED}" \
         mode=extend \
         ibb=f \
         prefilter=0 \
-        el=100 er=100 \ # maximum extension allowed
+        el=100 er=100 \
         threads=5 \
         overwrite=true \
-        trimends=9 \ # trim ends before extending
+        trimends=9 \
         ecc=f ecco=f \
         conservative=t \ 
         ignorebadquality
 
 ```
 
+Key settings are:
 
-Then we remove duplicates:
+- `k=17`: length of the k-mers used as extension evidence;
+- `el=100 er=100`: maximum extension at the left and right ends;
+- `trimends=9`: remove unreliable terminal positions before extension;
+- `conservative=t`: require stronger evidence before extending; and
+- `ecc=f`: keep the quality-control and extension stages separate.
+
+The extended sequence is useful for identifying duplicates, but it is not
+directly observed ancient DNA. We therefore do not map the extensions.
+
+### 1.4 Dereplicate and recover observed reads
+
+Extended sequences are dereplicated with seqkit:
 
 ```bash
 seqkit rmdup -j 5 -s -o "${EXTENDED_DEREP}" "${EXTENDED}"
 ```
 
-And finally filter the original qc'd reads using the names from the dereplicated-extended ones:
+This step retains one extended read for each unique sequence. The retained
+names are then used with `filterbyname.sh` to recover the corresponding trimmed
+reads. This gives one mapping-ready observed read for each unique extended
+sequence.
+
 
 ```bash
 filterbyname.sh \
@@ -145,19 +227,32 @@ filterbyname.sh \
 ```
 
 
-Once finished, we can discuss the number and length distribution of the extended super-reads, dereplicated super-reads, and qc'd + de-replicated
+Once finished we can have a look at all the generated files:
 
 ```bash
-seqkit stats -j 5 -T results/extended/PRI-TJPGK-CATN-112-114.extended.fq.gz 
+tree results/
+```
+
+And we can discuss the number and length distribution of the extended super-reads, dereplicated super-reads, and qc'd + de-replicated
+
+```bash
+seqkit stats -j 5 -T results/trim/PRI-TJPGK-CATN-112-114.trim.fq.gz
 
 seqkit stats -j 5 -T results/extended/PRI-TJPGK-CATN-112-114.extended.derep.fq.gz 
 
 seqkit stats -j 5 -T results/dereplicated/PRI-TJPGK-CATN-112-114.derep.fastq.gz 
-
 ```
 
 
-This is a relativelly light processing, and the overall processing time should have taken something around to 7 min. You can check your's with:
+Questions to discuss:
+
+1. Why does extension alter sequence length but not necessarily sequence count?
+2. Why does dereplication reduce the number of sequences?
+3. Why do we map the original representative reads instead of the extensions?
+
+
+
+This is a relativelly light processing, and the overall processing time should have taken something around to 7 min. Check the job state and elapsed time:
 
 ```bash
 sacct -j [job-id] --format=JobID,JobName,Elapsed,TotalCPU,UserCPU,SystemCPU,State
@@ -175,26 +270,15 @@ The next step is the mapping. We'll again submit the job and then check what's g
 
 (1) Do we need to adjust any of the user-defined variable within the script?
 
-(2) This is a significanly more computationally intense step. The processing of all samples would take around 1h 20min, based on my test processing:
-
-```bash
-sacct -j 40205726 --format=JobID,JobName,Elapsed,TotalCPU,UserCPU,SystemCPU,State
-#        JobID    JobName    Elapsed   TotalCPU    UserCPU  SystemCPU      State 
-# ------------ ---------- ---------- ---------- ---------- ---------- ---------- 
-# 40205726     reads_map+   01:18:57   05:14:56   02:36:41   02:38:15  COMPLETED 
-# 40205726.ba+      batch   01:18:57   05:14:56   02:36:41   02:38:15  COMPLETED 
-```
-so we need to consider reducing the processing to a single sample. This can be easily done by adding `#` in front of the sample names we want to be ignored while reading the file within the loop.
-
+(2) This is a significanly more computationally intense step. The processing of all samples would take some time so we will continue analyzing a single sample.
 
 
 Once ready, we can submit it:
 
+
 ```bash
 sbatch scripts/02_mapping.sh
 ```
-
-
 
 
 We'll map our de-replicated reads against a curated DB using Bowtie2 with special parameters. The desired ones for ancient data are `-k 1000 -D 15 -R 2 -N 1 -L 22 -i S,1,1.5 --np 1 --mp 1,1 --rdg 0,1 --rfg 0,1 --score-min L,0,-0.1`, but in this exercise we'll use a modified version to speed it up. 
@@ -208,7 +292,6 @@ bowtie2 -p 8 -k 100 \
     -q results/dereplicated/PRI-TJPGK-CATN-112-114.derep.fastq.gz --no-unal \
     | samtools view -F 4 -b -o results/mapping/PRI-TJPGK-CATN-112-114.unsorted.bam
 ```
-
 
 There's a lot going on in this last command. First, with <b>-k</b> we ask for 100 alignments per read. This is because many of those reads are going to be mapping equally well to multiple references. We can adjust the % identity in <b>--score-min "L,0,-0.1"</b>, where the -0.1 == 90, 0.05 == 95%
 We will do a fast search by using <b>-N 1 -D 5 -R 1 -L 22 -i S,0,2.50</b>. Those are the preset parameters for a fast search in Bowtie2, but with the difference that we are using <b>-N 1</b> to allow a mismatch in the seed to increase sensitivity.
@@ -227,7 +310,24 @@ This is just an example for the tutorial, in real life you might want to use:
 
 
 
-We sort the BAM by coordinates to then remove the mapping duplicates.
+Once the mapping is finished, the alignments are converted to BAM and sorted by reference coordinate. We can evaluate the Botiew2 log:
+
+
+```bash
+cat results/mapping/PRI-TJPGK-CATN-112-114.bowtie2.log
+````
+
+```text
+2817811 reads; of these:
+  2817811 (100.00%) were unpaired; of these:
+    2634731 (93.50%) aligned 0 times
+    96010 (3.41%) aligned exactly 1 time
+    87070 (3.09%) aligned >1 times
+6.50% overall alignment rate
+```
+
+
+Then Picard then removes reads with duplicate mapping coordinates:
 
 ```bash
 # Soort by coordinates
@@ -248,25 +348,44 @@ picard MarkDuplicates \
 
 ```
 
+Coordinate sorting is required by duplicate detection. Sequence dereplication
+in Step 1 and mapping-coordinate duplicate removal answer different questions,
+so both are retained.
+
+After completion, inspect the duplicate metrics:
+
+```bash
+sed -n '1,12p' results/mapping/PRI-TJPGK-CATN-112-114.rmdup.metrics
+```
+
+
 
 
 ## Step 3: alignments and references filtering.
 
 
-Now is time to remove some noise. As we set `-k 100` for the mapping step, we will have lots of unspecific mappings. Also we will have references with uneven coverage or that the reads are clumped in a few regions. 
+Now is time to remove some noise. As we set `-k 100` for the mapping step, we will have lots of unspecific mappings. Also we will have references with uneven coverage or where the reads are clumped in a few regions. 
 
+
+
+Reassignment resolves candidates using the complete mapping evidence; it does
+not simply select the first Bowtie2 hit.
+
+
+- `-A 92`: minimum read-level average nucleotide identity (ANI), in percent;
+- `-n 3`: discard references initially supported by fewer than three reads;
+- `-l 30`: minimum read length;
+- `-i 0`: continue iterative reassignment until convergence
 
 
 ```bash
-
-
 # Reassign
 filterBAM reassign \
     -r /projects/course_3/data/day4/misc/aegenomics.db.len.map \
     --bam results/mapping/PRI-TJPGK-CATN-112-114.sorted.rmdup.bam \
     -o results/filterbam/PRI-TJPGK-CATN-112-114.reassigned.bam \
     -t 8 -m 5G \
-    -i 0 -A 92 -n 3 -l 30 -s 0.9
+    -i 0 -A 92 -n 3 -l 30
 
 # INFO ::: 2025-09-21 15:29:05 ::: Using filterBAM version: 2.0.0
 # INFO ::: 2025-09-21 15:29:05 ::: Temporary directory: /maps/projects/course_3/scratch/ngm902/tmps5kaq8oe
@@ -341,14 +460,28 @@ filterBAM filter \
     --stats-filtered results/filterbam/PRI-TJPGK-CATN-112-114.stats-filtered.tsv.gz \
     --bam-filtered results/filterbam/PRI-TJPGK-CATN-112-114.filtered.bam
 
-samtools sort -n -@ 5 -m 8G -o results/filterbam/PRI-TJPGK-CATN-112-114.filtered.n.bam" results/filterbam/PRI-TJPGK-CATN-112-114.filtered.bam"
+samtools sort -n -@ 5 -m 8G -o "results/filterbam/PRI-TJPGK-CATN-112-114.filtered.n.bam" "results/filterbam/PRI-TJPGK-CATN-112-114.filtered.bam"
 ```
 
-The `-r` specifies where we can find the non-concatenated length of the references for the abundance estimation. With `-A` we will only keep those reads with at least 92% ANI and `-a`  will keep those references with at least 94% of average ANI. The `-n` will keep only those references with at least 3 reads mapping. Additionally, we will only keep references with normalized Gini < 0.4 and references with entropy > 0.6. 
+The `-r` specifies where we can find the non-concatenated length of the references for the abundance estimation. With `-A` we will only keep those reads with at least 92% ANI and `-a`  will keep those references with at least 94% of average ANI. The `-n` will keep only those references with at least 3 reads mapping. Additionally, we will only keep references with normalized Gini < 0.4 and references with entropy > 0.6 and expected-to-observed breadth ratio > 0.5. 
 
 Is there a quick way of checking how many references have we filtered out?
 
+```bash
+zless results/filterbam/PRI-TJPGK-CATN-112-114.stats-all.tsv.gz | wc -l
+# 906
+zless results/filterbam/PRI-TJPGK-CATN-112-114.stats-filtered.tsv.gz | wc -l
+# 232
+```
 After filtering, we sort the filtered BAM file by name using `samtools` so it can be used by metaDMG.
+
+
+
+Questions to discuss:
+
+1. Which filters describe individual reads, and which describe a reference?
+2. Why can a reference with many reads still be a false positive?
+
 
 
 
@@ -375,10 +508,10 @@ filterBAM lca \
 ## Step 4: Damage
 
 
-No that we have our set of refined references, is time to authenticate them, this means to look for [damage](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3685887/) patterns. 
+No that we have our set of refined references, is time to authenticate them, this means to look for [damage](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3685887/) patterns. Ancient DNA commonly contains elevated terminal cytosine deamination, observed as C-to-T substitutions near 5′ ends and the complementary pattern near 3′ ends.
 
 
-The metaDMG steps are run with equivalent parameters as for eukaryotes. 
+The metaDMG steps are run with similar parameters as for eukaryotes. 
 
 ```bash
 
@@ -397,7 +530,7 @@ mv results/metadmg/PRI-TJPGK-CATN-112-114.stat.gz results/metadmg/PRI-TJPGK-CATN
 metaDMG-cpp dfit results/metadmg/PRI-TJPGK-CATN-112-114.bdamage.gz \
     --threads 6 \
     --names /projects/course_3/data/day4/taxonomy/names.dmp \
-    --showfits 2 --nopt 10 --nbootstrap 20 --doboot 1 --seed 1234 --lib ds \
+    --showfits 2 --nopt 10 --nbootstrap 20 --doboot 1 --seed 1234 --lib ss \
     --out results/metadmg/PRI-TJPGK-CATN-112-114
 
 # AGGREGATE
@@ -410,74 +543,86 @@ metaDMG-cpp aggregate \
 
 ```
 
-Now that the samples processing is over, we can merge all individual (per sample) outputs into combined tables which we will load into R for its further analysis. Here we have two options:
-
-If we've been able to process all samples we can just merge the individual outputs of both filterBAM and metaDMG into a few combined files including: mapping statistics (filterBAM), LCA statistics [TAD80] (filterBAM), Damage estimates (metaDMG)
-LCA (metaDMG)
 
 
-
-```bash
-# Unify filterBAM output
-cd results/filterbam
-
-# filterBam filter stats-all
-for file in  *.stats-all.tsv.gz ;  do echo "$file"; zcat "$file" | tail -n +2 | awk -v filename="$file" '{print filename "\t" $0}' >> bam-filter_stats-all.tmp ;  done
-zcat *.stats-all.tsv.gz | head -1 | sed 's/^/sample\t/' > bam-filter_header.tsv
-cat bam-filter_header.tsv bam-filter_stats-all.tmp > bam-filter_stats-all.tsv
-rm bam-filter_header.tsv bam-filter_stats-all.tmp
-
-# filterBam filter stats-filtered
-for file in  *.stats-filtered.tsv.gz ;  do echo "$file"; zcat "$file" | tail -n +2 | awk -v filename="$file" '{print filename "\t" $0}' >> bam-filter_stats-filtered.tmp ;  done
-zcat *.stats-filtered.tsv.gz | head -1 | sed 's/^/sample\t/' > bam-filter_header.tsv
-cat bam-filter_header.tsv bam-filter_stats-filtered.tmp > bam-filter_stats-filtered.tsv
-rm bam-filter_header.tsv bam-filter_stats-filtered.tmp
-
-# filterBam lca stats
-for file in  *.lca-summary.tsv.gz ;  do echo "$file"; zcat "$file" | tail -n +2 | awk -v filename="$file" '{print filename "\t" $0}' >> bam-filter_lca.tmp ;  done
-zcat *.lca-summary.tsv.gz | head -1 | sed 's/^/sample\t/' > bam-filter_header.tsv
-cat bam-filter_header.tsv bam-filter_lca.tmp > bam-filter_lca.tsv
-rm bam-filter_header.tsv bam-filter_lca.tmp
-
-cd ..
+## Step 5: Run all samples and combine outputs
 
 
-# Unify metaDMG output
-cd results/metadmg
+So far, we have been working with a single sample due to time constraints. We can now run the same scripts to process all the remaining samples.
+To do this, remove the `#` symbols in front of the other samples, and comment out the sample we have already processed so that it is not processed again.
 
-# metaDMG dfit
-for file in *.dfit.gz ;  do echo "$file"; zcat "$file" | tail -n +2| awk -v filename="$file" '{print filename "\t" $0}' >> metadmg_data2.tsv ; done
-zcat *.dfit.gz | head -1 | sed 's/^/sample\t/' > metadmg_header.tsv
-cat metadmg_header.tsv metadmg_data2.tsv > tp-metadmg.tsv
-rm metadmg_header.tsv metadmg_data2.tsv
-
-# metaDMG lca
-for file in  *.lca.stat.gz ;  do echo "$file"; zcat "$file" | tail -n +2| awk -v filename="$file" '{print filename "\t" $0}' >> metadmg_data2.tsv ; done
-zcat *.lca.stat.gz | head -1 | sed 's/^/sample\t/' > metadmg_header.tsv
-cat metadmg_header.tsv metadmg_data2.tsv > lca-metadmg.tsv
-rm metadmg_header.tsv metadmg_data2.tsv
+```text
+# PRI-TJPGK-CATN-112-114
+PRI-TJPGK-CATN-160-162
+PRI-TJPGK-CATN-224-226
+PRI-TJPGK-CATN-26-28
+PRI-TJPGK-CATN-288-290
+PRI-TJPGK-CATN-96-98
 ```
 
-If processing all samples has not been possible, we can copy the files that have been previously generated using the exact same code you just ran:
+Once this is done, we can run all the scripts sequentially. To make sure that each script only starts once the previous one has finished successfully, we can use the following command:
 
 ```bash
-cp /projects/course_3/data/day4/2025/results/filterbam/bam-filter_* .
 
-cp /projects/course_3/data/day4/2025/results/metadmg/tp-metadmg.tsv .
-cp /projects/course_3/data/day4/2025/results/metadmg/lca-metadmg.tsv .
+jid1=$(sbatch --parsable scripts/01_dereplication.sh)
+echo "01_dereplication: $jid1"
+
+jid2=$(sbatch --parsable --dependency=afterok:$jid1 scripts/02_mapping.sh)
+echo "02_mapping: $jid2 depends on $jid1"
+
+jid3=$(sbatch --parsable --dependency=afterok:$jid2 scripts/03_filterbam.sh)
+echo "03_filterbam: $jid3 depends on $jid2"
+
+jid4=$(sbatch --parsable --dependency=afterok:$jid3 scripts/04_damage.sh)
+echo "04_damage: $jid4 depends on $jid3"
+
+```
+This way, we create a chain of dependencies so that job 2 does not start until job 1 has finished successfully, job 3 waits for job 2, and so on until all jobs have been completed.
+
+
+
+
+
+Now that all the samples have been processed, we can merge the individual (per-sample) outputs into combined tables, which we will then load into R for further analysis.
+
+```bash
+sbatch scripts/05_combine_outputs.sh
 ```
 
+The combined tables will look like this:
+```bash
+tree results/combined/
+```
+
+```text
+results/combined/
+├── bam-filter_lca.tsv
+├── bam-filter_stats-all.tsv
+├── bam-filter_stats-filtered.tsv
+├── lca-metadmg.tsv
+└── tp-metadmg.tsv
+```
 
 ## Step 5: post-processing and data visualization 
 
 Now we can download all the necessary files to continue the analysis locally in R, preferably using a visual interface such as RStudio or VS Code. This is what we'll need:
 
 ```bash
-# 1) filterBAM results
-# 2) metaDMG results
-# 3) metadata, to be found in: /projects/course_3/data/day4/2025/metadata.tsv
-# 4) Tax file, to be found in: /projects/course_3/data/day4/misc/aegenomics.tax.tsv
-# 5) Rscripts, to be found in: /projects/course_3/data/day4/2025/Rscripts/*
+# 1) filterBAM and metaDMG results
+scp -r [kuid]@mjolnirgate01fl.unicph.domain:/maps/projects/course_3/scratch/[kuid]/day4/results/combined .
+
+# 2) metadata
+scp -r [kuid]@mjolnirgate01fl.unicph.domain:/maps/projects/course_3/scratch/[kuid]/day4/metadata.tsv .
+
+# 3) Rscripts
+scp -r [kuid]@mjolnirgate01fl.unicph.domain:/maps/projects/course_3/scratch/[kuid]/day4/Rscripts .
+
+# 3) Genomes functional annotation
+scp -r [kuid]@mjolnirgate01fl.unicph.domain:/projects/course_3/data/day4/functional/kegg_modules.tsv.gz .
+
+# 4) References taxonomic annotation
+scp -r [kuid]@mjolnirgate01fl.unicph.domain:/projects/course_3/data/day4/misc/aegenomics.tax.tsv .
+
 ```
 
 R scripts are organized as:
@@ -488,3 +633,12 @@ R scripts are organized as:
 
 `03_functional.R`: Reference-based functional profiling.
 
+More specifically:
+
+- `01_post_processing.R` reads the combined filterBAM and metaDMG tables, adds the reference taxonomic annotation and sample metadata, and explores mapping and filtering statistics. It evaluates the fit and magnitude of damage, classifies taxon-sample observations as `Damaged` or `Non-damaged`, and exports the master table `tax_data_dmg.tsv` used by the following scripts.
+
+- `02_alpha_and_betadiversity.R` reads `tax_data_dmg.tsv` to calculate richness, Shannon and Simpson alpha-diversity metrics and to visualise taxonomic composition by damage class. It then compares samples using Bray-Curtis NMDS and hierarchical clustering, and Aitchison/CLR PCoA and clustering. The latter also illustrates how phylum-level taxonomic loadings can be overlaid on an ordination.
+
+- `03_functional.R` links damage-authenticated bacterial and archaeal reference genomes to their KEGG-module annotations. It applies module-specific completeness and diagnostic-enzyme criteria, calculates a relative functional potential for every sample and module, and saves both summary tables and a depth-resolved figure. The plotted values are log2 fold changes from each module's median potential across the core; they describe inferred genomic potential, not metabolic activity or gene expression.
+
+- `lib_aegenomics2026.R` contains reusable helper functions for the damage-fit analyses, including concordance correlation and damage-decay plotting. It is loaded by the scripts that use those functions.

@@ -27,7 +27,7 @@ Simply click on the respective day to access its content:
   - [Quicksand/kallisto](Day-3#quicksand-and-kallisto-analysis)
   - [Phylogenetic placement](Day-3#phylogenetic-placement-tutorial)
 - [Day 3](Day-3)
-  - [DNA authentication](Day-3#ancient-dna-authentication-in-time-series-data)
+  - [Quicksand/kallisto](Day-3#quicksand-and-kallisto-analysis)
 - [Day 4](Day-4)
   - [Session 1](Day-4#session-1-setting-the-stage)
   - [Session 2](Day-4#session-2--extension-dereplication-and-mapping)

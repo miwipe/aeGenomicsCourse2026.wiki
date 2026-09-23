@@ -1,4 +1,4 @@
-# Ancient pathogen DNA authentication: practical
+# Ancient pathogen DNA practical
 
 In this practical, you will explore possible ancient pathogen hits from a pre-computed summary table generated using the screening workflow of Sikora et al. *Nature* 2025 , [“The spatiotemporal distribution of human pathogens in ancient Eurasia”](https://doi.org/10.1038/s41586-025-09192-8).
 

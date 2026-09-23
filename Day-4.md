@@ -87,10 +87,6 @@ day4/
 └── scripts/
 ```
 
-
-
-## Step 1 | Extension and de-replication
-
 ## Step 1 | Quality control, extension, and de-replication
 
 To preserve the class timing, first keep only the guided sample active in
